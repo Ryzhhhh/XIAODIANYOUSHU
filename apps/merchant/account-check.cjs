@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const nodes={},storage=new Map();let failWrite=false;
+const ctx={structuredClone,console,location:{hash:'#dashboard'},localStorage:{getItem:k=>storage.get(k)||null,setItem(k,v){if(failWrite)throw Error('quota');storage.set(k,v)}},document:{querySelector:s=>nodes[s]??={innerHTML:'',textContent:'',classList:{add(){},remove(){}},focus(){}},getElementById:s=>nodes['#'+s]??={innerHTML:'',textContent:''}},window:{addEventListener(){},scrollTo(){}},setTimeout:()=>0,clearTimeout(){},FormData:class{constructor(target){this.target=target}get(k){return this.target[k]}},Date};
+vm.createContext(ctx);const run=code=>vm.runInContext(code,ctx);
+for(const file of ['public/account.js','public/app.js'])run(fs.readFileSync(file,'utf8'));
+assert.equal(run("planSummary('free').price"),0);assert.equal(run("planSummary('plus').price"),59);assert.equal(run("planSummary('pro').price"),99);assert.equal(run("planSummary('quarterly').id"),'plus');assert.equal(run("planSummary('annual').months"),1);
+run("selectedShopPlan='quarterly';saveShopPlan()");assert.equal(JSON.parse(storage.get('maixu-v1')).planPreference.period,'monthly');assert.equal(JSON.parse(storage.get('maixu-v1')).planPreference.tier,'plus');
+run("globalThis.beforeOrders=JSON.stringify(state.orders);globalThis.beforeContact=state.contact;personalPage();personalDraft.avatar='data:image/png;base64,TEST';savePersonalInfo({preventDefault(){},target:{displayName:'  小祺  ',title:'店长',phone:'',email:'',bio:'负责制作'}})");
+assert.equal(run('state.profile.displayName'),'小祺');assert.equal(run('state.profile.avatar'),'data:image/png;base64,TEST');assert.equal(run('state.contact===beforeContact'),true);assert.equal(run('JSON.stringify(state.orders)===beforeOrders'),true);
+assert.equal(JSON.parse(storage.get('maixu-v1')).profile.title,'店长');
+run("personalPage();personalDraft.displayName='未保存';personalPage()");assert.equal(run('personalDraft.displayName'),'小祺');
+run("savePersonalInfo({preventDefault(){},target:{displayName:'   '}})");assert.equal(run('state.profile.displayName'),'小祺');assert.match(nodes['#personal-error'].textContent,/显示名称/);
+failWrite=true;run("savePersonalInfo({preventDefault(){},target:{displayName:'失败的修改'}})");assert.equal(run('state.profile.displayName'),'小祺');assert.match(nodes['#personal-error'].textContent,/保存失败/);failWrite=false;
+run("readPersonalAvatar({files:[{type:'image/svg+xml',size:10}],value:'x'})");assert.match(nodes['#personal-error'].textContent,/JPG/);
+run("readPersonalAvatar({files:[{type:'image/png',size:2000000}],value:'x'})");assert.match(nodes['#personal-error'].textContent,/1MB/);
+assert.equal(run("productPhoto({name:'面包',type:''})"),'assets/products/bread.jpg');assert.equal(run("productPhoto({name:'巴斯克',type:''})"),'assets/products/basque-cheesecake.jpg');
+run("state.shop='QI分糖-咖啡·甜品·烘焙'");assert.equal(run('displayShopName()'),'QI分糖');assert.match(run('status({confirmed:true,stage:0})'),/status-tag--packing/);assert.match(run('status({confirmed:true,stage:1})'),/status-tag--pickup/);assert.match(run('status({confirmed:true,stage:2})'),/status-tag--complete/);console.log('PASS: pricing periods and savings, stored plan preference, profile save/cancel/validation/quota rollback, avatar validation, existing orders and studio contact preserved');

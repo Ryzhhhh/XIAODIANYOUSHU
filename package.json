@@ -1,0 +1,17 @@
+{
+  "name": "xiaodianyoushu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "小店有数官网、商家后台与顾客端前端项目",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/check.mjs",
+    "preview": "node scripts/dev.mjs --built"
+  },
+  "license": "UNLICENSED"
+}

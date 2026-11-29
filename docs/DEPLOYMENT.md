@@ -82,3 +82,9 @@ npm run preview
 在 VS Code 中完成修改、本机验证后，到「源代码管理」填写提交说明并提交，再点击「同步更改」（或运行 `git push origin main`）。Cloudflare 会自动构建并发布；在 Workers & Pages → xiaodianyoushu → Deployments 查看结果。成功后刷新以上网址即可看到更新，网址无需更换。
 
 若构建检查失败，先查看 Build log 并修复，再推送；未成功发布的构建不会替换当前生产版本。
+
+## Supabase development preview (separate from production)
+
+The backend/supabase-dev branch triggers Pages Preview deployments. Production stays on main with its existing settings. Preview uses PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY and PUBLIC_MERCHANT_MODE=cloud. Only the browser-safe publishable key is provided; no service-role or secret key. These variables were configured in the Preview environment only.
+
+For preview updates: run npm test and npm run build, commit on backend/supabase-dev, then git push origin backend/supabase-dev. Inspect the Preview deployment, not the Production deployment. Do not merge into main until preview acceptance and remaining release requirements are resolved. The original static/demo deployment notes above describe the previous production version.

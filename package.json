@@ -2,7 +2,7 @@
   "name": "xiaodianyoushu",
   "version": "0.1.0",
   "private": true,
-  "description": "小店有数官网、商家后台与顾客端前端项目",
+  "description": "小店有数官网与商家后台网页项目",
   "type": "commonjs",
   "engines": {
     "node": ">=22"

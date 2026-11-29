@@ -1,8 +1,8 @@
 # 小店有数 / XIAODIANYOUSHU
 
-官网、商家后台、顾客预订网页和微信小程序的前端项目。
+官网与商家后台的网页项目。顾客网页版和微信小程序已从当前项目移除，小程序保留为 Pro 后续功能规划。
 
-**当前版本是可交互前端，订单和个人资料保存在各自浏览器中。商家端与顾客端尚未通过服务端同步，没有真实身份验证、支付或会员权限校验。部署前端不等于已经可以接收真实订单。** 正式使用前请完成 [上线准备](docs/PRODUCTION-READINESS.md)。
+**当前版本是可交互前端，订单和个人资料保存在各自浏览器中。没有真实身份验证、支付或会员权限校验。部署前端不等于已经可以接收真实订单。** 正式使用前请完成 [上线准备](docs/PRODUCTION-READINESS.md)。
 
 ## 在 VS Code 中运行
 
@@ -17,7 +17,6 @@ npm run dev
 - 商家工作台：http://127.0.0.1:5173/#dashboard
 - 会员方案：http://127.0.0.1:5173/#pricing
 - 个人信息：http://127.0.0.1:5173/#profile
-- 顾客端：http://127.0.0.1:5173/customer/
 
 可以修改文件后刷新浏览器。没有第三方运行依赖，不需要数据库或密钥即可预览。
 
@@ -31,19 +30,17 @@ npm run preview # 在本机预览 build/ 的构建结果
 
 ```text
 apps/merchant/public/  官网与商家后台：HTML、CSS、JavaScript、图片和字体
-apps/customer/public/ 顾客网页版：HTML、CSS、JavaScript、图片和字体
-mini-program/         现有微信小程序源码，暂未同步本轮网页 UI 调整
 scripts/              零依赖启动、检查和构建工具
 .github/workflows/    GitHub 自动检查与构建
 .vscode/              VS Code 任务
 wrangler.toml         Cloudflare Pages 构建目录配置
 ```
 
-商家业务计算位于 `apps/merchant/public/app.js`；个人资料和套餐位于 `account.js`；当前 Figma 规范在 `design-system.css` 和 `design-system.js`。顾客端逻辑位于 `apps/customer/public/store.js` 与 `app.js`。
+商家业务计算位于 `apps/merchant/public/app.js`；个人资料和套餐位于 `account.js`；当前 Figma 规范在 `design-system.css` 和 `design-system.js`。
 
 ## 套餐与设计来源
 
-月度方案：Free 基础版 ¥0，Plus 日常版 ¥59，Pro 专业版 ¥99。默认先试用 Plus 5 天，到期可以续订或选 Free。当前只能保存方案偏好，额度和付费权限尚未执行；Pro 筹备中的功能有明确标记。
+月度方案：Free 基础版 ¥0，Plus 日常版 ¥59，Pro 专业版 ¥99。默认先试用 Plus 5 天，到期可以续订或选 Free。当前只能保存方案偏好，额度和付费权限尚未执行；Pro 的小程序等功能为后续规划，购买按钮显示“即将推出”。
 
 状态标签按 Figma `50:459` 的五个变体实现：70×23px，4px 圆角，12px 苹方，区分待包装、待取货和完成状态。侧栏店名使用 DingTalk JinBuTi。Figma 原稿：https://www.figma.com/design/Jq16KbopNbg8fzAUg9UKTq
 

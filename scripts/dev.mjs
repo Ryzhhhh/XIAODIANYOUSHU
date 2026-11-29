@@ -9,10 +9,8 @@ const server=http.createServer(async(req,res)=>{
  try{
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return}
   let pathname;try{pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname)}catch{res.writeHead(400);res.end('Bad request');return}
-  if(pathname==='/customer'){res.writeHead(301,{Location:'/customer/'});res.end();return}
-  const customer=pathname.startsWith('/customer/');
-  const base=built?path.join(root,'build'):path.join(root,'apps',customer?'customer':'merchant','public');
-  const relative=built?pathname.slice(1):customer?pathname.slice('/customer/'.length):pathname.slice(1);
+  const base=built?path.join(root,'build'):path.join(root,'apps/merchant/public');
+  const relative=pathname.slice(1);
   let file=path.resolve(base,relative||'index.html');
   if(file!==base&&!file.startsWith(base+path.sep)){res.writeHead(403);res.end('Forbidden');return}
   if((await stat(file)).isDirectory())file=path.join(file,'index.html');
@@ -20,4 +18,4 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){res.writeHead(e.code==='ENOENT'?404:500);res.end(e.code==='ENOENT'?'Not found':'Unable to load file')}
 });
 server.on('error',e=>{console.error(e.message);process.exitCode=1});
-server.listen(port,'127.0.0.1',()=>console.log(`Local frontend: http://127.0.0.1:${port}\nMerchant: http://127.0.0.1:${port}/#dashboard\nCustomer: http://127.0.0.1:${port}/customer/`));
+server.listen(port,'127.0.0.1',()=>console.log(`Local frontend: http://127.0.0.1:${port}\nMerchant: http://127.0.0.1:${port}/#dashboard`));

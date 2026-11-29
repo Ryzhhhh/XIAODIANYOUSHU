@@ -32,7 +32,7 @@ GitHub Actions 的 `Frontend checks` 应显示绿色。它执行前端检查和�
 3. 框架预设选择 None，项目根目录保留仓库根目录。
 4. 构建命令填写 `npm run build`，构建输出目录填写 `build`。
 5. Node 版本设置为 24，开始部署。
-6. 部署完成后检查官网 `/`、商家 `/#dashboard`、顾客 `/customer/`。
+6. 部署完成后检查官网 `/` 和商家 `/#dashboard`。
 7. 后续推送 `main` 会触发新的部署；需要自有域名时，在该项目的 Custom domains 中添加域名。
 
 当前没有运行时第三方依赖，构建仅复制静态资源。不需要将 API Token 写入代码。首次连接云账号或产生付费资源时，需要你在自己的账号中确认。
@@ -46,7 +46,7 @@ npm run build
 npm run preview
 ```
 
-确认两个端的资源都能加载。使用 URL 路由和 hash，不要通过双击 HTML 的 `file://` 方式验收。
+确认官网和商家后台的资源都能加载。使用 URL 路由和 hash，不要通过双击 HTML 的 `file://` 方式验收。
 
 ## 参考资料
 

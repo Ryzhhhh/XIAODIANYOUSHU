@@ -75,3 +75,27 @@
 接口测试：`supabase/tests/merchant_write_api.sql`，32 组数据库断言已通过，使用虚构账户并以事务回滚清理；另有只读审计 `merchant_write_api_audit.sql`。
 尚待实现：制作与备料事务接口、Storage 文件权限、正式 Auth 邮件流程、网页接入以及两台设备和真实登录令牌下的端到端测试。
 当前网站仍为原前端，开发改动未推送 main；仍须预览确认后才能上线。
+
+### 第 6 步：制作计划与备料接口
+
+迁移：`supabase/migrations/202611290003_production_material_api.sql`。
+
+- `get_production_preview(shop, date)`：按制作日期汇总已确认且未取消订单；返回计划产量、原料、包装、缺失配方、来源订单和旧制作单差异。
+- `set_production_quantity(shop, request, date, product, quantity, expected_version)`：保存人工产量，校验不能低于需求、整批倍数和版本冲突。
+- `generate_production_plan(shop, request, date, expected_revision, expected_fingerprint)`：根据服务端计算生成新的不可覆盖版本，拒绝过期预览和旧版本提交。
+- `get_materials(shop, date, plan_id)`：默认读取实时需求，也可绑定已有制作单；旧制作单与实时订单不一致时返回提醒。
+- `save_material_check(shop, request, date, kind, name, available, ready, expected_version, expected_fingerprint, plan_id)`：保存人工盘点量及备料核对状态。
+
+礼盒按下单时的组合快照展开，之后修改在售礼盒不会改动已售组合；单品制作使用当前配方与批次，生成后的制作单保留当时配方和需求。
+商品类型创建后不再更改，避免历史礼盒指向新的礼盒或丢失原有制作含义；需要另一种类型时新增商品。
+原料按计划产量计算，包装按订单实际售出数量计算；缺少配方会明确标记，不虚构原料。
+订单需求增加或批次变化后，过低或不合批次的旧人工产量会向上调整，并返回需要核对的标记。
+已收款、包装或交付状态的变化不影响当天已确认订单的总制作需求，也不会仅因状态版本变化提示重做制作单。
+
+备料核对绑定当时的需求数量。需求改变后，旧的“已准备”会在读取接口中显示为未核对；原可用量仍保留，建议补充量最低为零。
+包装可用量只接受整数；原料最多保留三位小数。备料勾选表示人工核对，不代表自动库存流水。
+修改旧制作单仅能生成新修订；全部订单取消后也可生成一张空的新修订，保留取消前的历史制作单。
+Free 到期后不能生成或调整新的 Plus 制作备料内容，但仍可读取既有制作单及其备料需求。
+
+测试脚本：`supabase/tests/production_material_api.sql`，41 组事务内业务与权限断言；只读审计位于 `production_material_api_audit.sql`。
+后续仍需 Storage 文件权限、真实 Auth 流程、前端连接、预览和端到端验收。本步骤未修改或发布正式网站。

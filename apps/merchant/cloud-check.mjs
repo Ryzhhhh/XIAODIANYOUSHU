@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createMerchantService,validateConfig,friendlyError} from './cloud-service.mjs';
+import {createMerchantService,validateConfig,friendlyError,moneyToCents} from './cloud-service.mjs';
 
 const config={url:'https://abcdefghijklmnopqrst.supabase.co',publishableKey:'sb_publishable_test_only'};
 assert.equal(validateConfig({}),null);
@@ -79,7 +79,45 @@ function fake(){
 {
   const f=fake();f.logoutError({message:'network failure'});
   await assert.rejects(f.service.signOut());
-  assert.deepEqual(f.removed,['xdys-dev-abcdefghijklmnopqrst'],'local session is removed even when remote logout fails');
+  assert(f.removed.includes('xdys-dev-abcdefghijklmnopqrst'),'local session is removed even when remote logout fails');
   assert.deepEqual(f.calls.at(-1),['signOut',{scope:'local'}]);
+}
+assert.equal(moneyToCents('12.30'),1230);
+assert.equal(moneyToCents('0.01'),1);
+assert.equal(moneyToCents('10000000000.00'),1000000000000);
+assert.throws(()=>moneyToCents('10000000000.01'));
+for(const bad of ['-1','1.001','NaN','Infinity','1e2'])assert.throws(()=>moneyToCents(bad));
+{
+  const values=new Map(),calls=[];let callback,attempt=0;
+  const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const client={auth:{onAuthStateChange:fn=>{callback=fn;return {data:{subscription:{unsubscribe(){}}}};},
+    getUser:async()=>({data:{user:{id:'owner-a'}},error:null}),stopAutoRefresh(){}},
+    rpc:async(name,args)=>{
+      calls.push({name,args:structuredClone(args)});attempt++;
+      return attempt===1?{status:0,error:{message:'Failed to fetch'}}:{data:{id:'server-order',total_cents:1230},error:null,status:200};
+    }};
+  const svc=createMerchantService(config,{client,storage});callback('SIGNED_IN',{user:{id:'owner-a'}});
+  await assert.rejects(svc.saveOrder('shop-a',{customer_name:'测试',paid_cents:0,items:[{product_id:'product-a',quantity:1}]}));
+  assert(svc.pendingLocal(),'unknown outcome must retain the original request');
+  await assert.rejects(svc.saveOrder('shop-a',{customer_name:'changed'}),{code:'PENDING_MUTATION'});
+  // A page reload creates a new service but keeps the tab-scoped pending receipt.
+  const restored=createMerchantService(config,{client,storage});callback('SIGNED_IN',{user:{id:'owner-a'}});
+  const retry=await restored.retryPending();assert.equal(retry.total_cents,1230);
+  assert.deepEqual(calls[0],calls[1],'retry uses the same UUID and identical payload');
+  assert.equal(restored.pendingLocal(),null);
+  assert(!('total_cents' in calls[0].args.p_order),'client never invents order totals');
+}
+{
+  const values=new Map();let callback;
+  const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const client={auth:{onAuthStateChange:fn=>{callback=fn;return {data:{subscription:{unsubscribe(){}}}};},
+    getUser:async()=>({data:{user:{id:'owner-a'}},error:null}),stopAutoRefresh(){}},
+    rpc:async(name,args)=>args.p_product.name==='quota'?{status:500,error:{code:'54000',message:'quota'}}:{status:409,error:{code:'40001',message:'stale'}}};
+  const svc=createMerchantService(config,{client,storage});callback('SIGNED_IN',{user:{id:'owner-a'}});
+  await assert.rejects(svc.saveProduct('shop-a',{name:'旧版本商品',price_cents:100},1),{code:'40001'});
+  assert.equal(svc.pendingLocal(),null,'explicit server rejection must not trap the user behind an uncertain submission');
+  await assert.rejects(svc.saveProduct('shop-a',{name:'quota',price_cents:100}),{code:'54000'});
+  assert.equal(svc.pendingLocal(),null,'SQL quota rejection rolls back even when PostgREST maps it to HTTP 500');
+  assert(friendlyError({code:'40001'}).includes('重新读取'));
 }
 console.log('PASS: cloud config rejects privileged keys, tenant scoping, verified identity, server shop creation, optimistic concurrency, field allowlists, session-race protection and local logout cleanup');

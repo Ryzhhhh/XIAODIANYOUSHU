@@ -13,7 +13,9 @@
   function newService(){
     return MerchantCloud.createMerchantService(config,{storage:sessionStorage,onSessionChange:({event,userId})=>{
       const changed=userId!==activeUser;activeUser=userId;
-      if(event==='INITIAL_SESSION')return;
+      // The SDK can emit SIGNED_IN while recovering a stored session, before
+      // INITIAL_SESSION. That is initialization, not an account switch.
+      if(!initialized||event==='INITIAL_SESSION')return;
       if(event==='SIGNED_OUT'||changed){clearData();if(initialized&&isCloud()&&(!busy||event==='SIGNED_OUT'))render();}
       if(event==='SIGNED_IN'&&initialized&&!busy&&isCloud())queueMicrotask(()=>refresh());
     }});

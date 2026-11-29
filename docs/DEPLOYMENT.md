@@ -30,7 +30,7 @@ GitHub Actions 的 `Frontend checks` 应显示绿色。它执行前端检查和�
 1. 登录 Cloudflare，进入 Workers & Pages，创建 Pages 项目并选择导入现有 Git 仓库。
 2. 授权访问 `Ryzhhhh/XIAODIANYOUSHU`，选择生产分支 `main`。
 3. 框架预设选择 None，项目根目录保留仓库根目录。
-4. 构建命令填写 `npm run build`，构建输出目录填写 `build`。
+4. 构建命令填写 `npm test && npm run build`，构建输出目录填写 `build`。
 5. Node 版本设置为 24，开始部署。
 6. 部署完成后检查官网 `/` 和商家 `/#dashboard`。
 7. 后续推送 `main` 会触发新的部署；需要自有域名时，在该项目的 Custom domains 中添加域名。
@@ -53,3 +53,21 @@ npm run preview
 - Cloudflare Git 集成：https://developers.cloudflare.com/pages/get-started/git-integration/
 - Cloudflare GitHub 集成：https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/
 - GitHub Pages 限制：https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits
+
+
+## 本次 Cloudflare Pages 部署配置
+
+- GitHub 仓库：`Ryzhhhh/XIAODIANYOUSHU`，保留现有 Public 可见性。
+- 生产分支：`main`。
+- Framework preset：`None`。
+- Root directory：仓库根目录（留空）。
+- Build command：`npm test && npm run build`。
+- Build output directory：`build`。
+- Node.js：24（仓库 `.node-version`，也可在平台配置 `NODE_VERSION=24`）。
+- 生产自动部署：开启；推送 main 后自动运行检查、构建并发布。
+- 运行时密钥：当前版本不需要。不要在仓库或网页代码中添加 Cloudflare Token。
+
+构建目录只包含官网与商家后台的静态资源；浏览器中的订单、头像和个人资料不会随 Git 推送上传。
+`.env`、`.dev.vars`、本地 Cloudflare 状态和私钥文件已排除，构建复制也会过滤相关文件。
+
+这套配置用于静态作品集站点。真实身份认证、跨设备数据与在线收款仍需另行开发。

@@ -141,3 +141,15 @@ console.log('PASS: cloud config rejects privileged keys, tenant scoping, verifie
   assert.equal(writes[0][1].p_request_id,writes[1][1].p_request_id,'repeated import reuses the request');
   assert.notEqual(writes[0][1].p_request_id,writes[2][1].p_request_id,'import IDs are scoped to the shop');
 }
+
+{
+  const queries=[];
+  const client={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:'owner-a'}}}),stopAutoRefresh(){}},
+    from(table){const q={table,filters:[]};queries.push(q);const chain={select(columns,options){q.options=options;return chain;},eq(k,v){q.filters.push([k,v]);return chain;},order(){return chain;},limit(){return Promise.resolve({data:[],error:null});},range(start,end){q.range=[start,end];return Promise.resolve({data:start===0?Array.from({length:500},(_,i)=>({id:i})):[],error:null});},then(resolve,reject){return Promise.resolve({data:[],count:2,error:null}).then(resolve,reject);}};return chain;}};
+  const service=createMerchantService(config,{client});
+  const report=await service.dashboard('shop-a','2026-11-30');
+  assert.equal(report.today.length,500);assert.equal(report.pending,2);
+  assert(queries.every(q=>q.filters.some(([k,v])=>k==='shop_id'&&v==='shop-a')),'all dashboard queries are explicitly tenant-scoped');
+  const daily=queries.filter(q=>q.range);assert.equal(daily.length,2,'read all date pages without silently truncating');
+  assert(daily.every(q=>q.filters.some(([k,v])=>k==='delivery_date'&&v==='2026-11-30')));
+}

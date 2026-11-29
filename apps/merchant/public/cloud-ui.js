@@ -4,13 +4,14 @@
   const baseRender=render, config=window.MERCHANT_CLOUD_CONFIG||{};
   let service=null, workspace=null, commerce=null, planning=null, files=null, qa=null, initialized=false, busy=false, loading=false, message='',error='';
   let epoch=0, activeUser=null, initError='';
+  let dashboard=null;
   const root=()=>document.getElementById('app');
   const isCloud=()=>page.startsWith('cloud-');
   const brand=()=>typeof mLogo==='function'?mLogo():uiBrand();
   const status=()=>`<p class="cloud-error" role="alert">${esc(error)}</p><p class="cloud-status" role="status">${esc(message)}</p>`;
   const exitButton=()=>'<button class="btn" type="button" data-cloud="logout">退出登录</button>';
 
-  function clearData(preserveView=false){workspace=null;commerce?.reset(preserveView);planning?.reset(preserveView);files?.reset();qa?.reset();epoch++;message='';error='';closeModal();}
+  function clearData(preserveView=false){dashboard=null;workspace=null;commerce?.reset(preserveView);planning?.reset(preserveView);files?.reset();qa?.reset();epoch++;message='';error='';closeModal();}
   function newService(){
     return MerchantCloud.createMerchantService(config,{storage:sessionStorage,onSessionChange:({event,userId})=>{
       const changed=userId!==activeUser;activeUser=userId;
@@ -33,7 +34,7 @@
   async function runCommerce(job){
     if(busy||loading)return;
     const ticket=epoch;busy=true;message='';error='';lockForms();refreshStatus();
-    try{await job();if(!['cloud-production','cloud-materials'].includes(page))planning?.reset(true);}
+    try{await job();if(workspace?.shop&&dashboard){try{await loadDashboard();}catch{dashboard=null;message='操作已完成，首页概览暂未刷新，请重新读取。';}};if(!['cloud-production','cloud-materials'].includes(page))planning?.reset(true);}
     catch(e){if(ticket===epoch)error=MerchantCloud.friendlyError(e);}
     finally{busy=false;if(isCloud())render();}
   }
@@ -54,31 +55,56 @@
   function setupView(){
     root().innerHTML=`<main class="setup cloud-setup">${uiBrand()}<h1>先认识一下你的小店</h1><p class="cloud-intro">填写店铺资料，建立属于你的工作空间。</p><section class="card"><form class="cardbody" data-cloud-form="create"><div class="formgrid">${shopFields({contact_name:workspace.profile?.display_name||''},true)}</div>${status()}<div class="actions"><button class="btn primary">创建店铺</button>${exitButton()}</div><p class="cloud-auth-note">创建后开始 5 天 Plus 试用，到期不自动续费。</p></form></section></main>`;
   }
+  const cloudDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const cloudMoney=n=>'¥'+(Number(n||0)/100).toFixed(2);
+  const cloudStatus=o=>o.cancelled?['cancelled','已取消']:!o.confirmed?['confirmation','待确认']:o.stage===2?['complete','已交付']:o.stage===1?['pickup','待取货']:['packing','待包装'];
+  const cloudTag=o=>{const [tone,label]=cloudStatus(o);return '<span class="tag status-tag status-tag--'+tone+'">'+label+'</span>';};
   function shell(content){
-    const title=({'cloud-profile':'个人信息','cloud-settings':'店铺设置','cloud-products':'产品与配方','cloud-orders':'订单管理','cloud-production':'制作计划','cloud-materials':'备料清单','cloud-pricing':'会员方案'})[page]||'商家后台';
-    const shop=workspace.shop,profile=workspace.profile;
-    root().innerHTML=`<div class="cloud-shell"><header class="cloud-header">${brand()}<span class="tag warm">本地联调预览</span><div class="cloud-header-actions">${files?.avatar()||''}<span>${esc(profile?.display_name||shop.contact_name)}</span>${exitButton()}</div></header><div class="cloud-layout"><nav class="cloud-nav" aria-label="商家后台导航"><strong>${esc(shop.name)}</strong><small>${esc(shop.industry||'我的小店')}</small>${[['cloud-workspace','工作台'],['cloud-orders','订单管理'],['cloud-production','制作计划'],['cloud-materials','备料清单'],['cloud-products','产品与配方'],['cloud-settings','店铺设置'],['cloud-pricing','会员方案'],['cloud-profile','个人信息']].map(([p,label])=>`<button class="nav ${page===p?'active':''}" onclick="go('${p}')" ${page===p?'aria-current="page"':''}>${label}</button>`).join('')}</nav><main class="cloud-main">${heading(title,'属于你的小店资料，保存后可跨设备读取。',`<button class="btn" data-cloud="refresh">重新读取</button>`)}${status()}${content}<p class="footnote">小店有数 · 生意心里有数，日常多点从容。</p></main></div></div>`;
+    const titles={'cloud-workspace':'工作台','cloud-profile':'个人信息','cloud-settings':'工作室设置','cloud-products':'产品与配方','cloud-orders':'订单管理','cloud-delivery':'包装与交付','cloud-production':'制作计划','cloud-materials':'备料清单','cloud-pricing':'价格方案'};
+    const subtitles={'cloud-profile':'设置店内使用的头像和称呼，让协作更清楚。','cloud-settings':'照顾好工作室的小细节。','cloud-products':'让熟悉的手作，有一份准确的数字配方。','cloud-orders':'每一份订单，都值得被妥善记住。','cloud-delivery':'核对每一份用心，让交付更从容。','cloud-production':'按制作日期汇总，开工之前，心里有数。','cloud-materials':'跟着制作计划，准备刚刚好的原料与包装。','cloud-pricing':'按月选择，按照小店的经营需要升级。'};
+    const title=titles[page]||'商家后台',shop=workspace.shop,profile=workspace.profile;
+    const name=profile?.display_name||shop.contact_name,avatar=files?.avatar()||'<span class="avatar">'+esc(name.slice(0,1))+'</span>';
+    const tier={free:'Free 基础版',plus:'Plus 日常版',pro:'Pro 专业版'}[workspace.access?.tier]||'Free 基础版';
+    const remaining=workspace.access?.trial_ends_at?Math.max(0,Math.min(5,(new Date(workspace.access.trial_ends_at)-Date.now())/86400000)):0;
+    const trial=remaining>0?tier+' · 5 天试用':tier;
+    const nav=[['cloud-workspace','工作台','home'],['cloud-orders','订单管理','orders'],['cloud-production','制作计划','bake'],['cloud-materials','备料清单','box'],['cloud-delivery','包装与交付','truck'],['cloud-products','产品与配方','product'],['cloud-settings','工作室设置','settings']];
+    let actions='<button class="btn" data-cloud="refresh">重新读取</button>';
+    if(page==='cloud-products')actions+='<button class="btn primary" data-commerce="new-product">'+icon('plus')+'新增产品</button>';
+    if(page==='cloud-orders')actions+='<button class="btn" data-commerce="import-orders">'+icon('upload')+'导入订单</button><button class="btn primary" data-commerce="new-order">'+icon('plus')+'新增订单</button>';
+    const header=page==='cloud-workspace'?'':heading(title,subtitles[page]||'',actions);
+    root().innerHTML='<div class="shell cloud-shell"><aside class="sidebar" aria-label="商家后台导航"><button class="shop cloud-shop" onclick="go(\'landing\')" aria-label="返回小店有数官网"><span class="store-logo">'+(files?.logo()||'<span>'+esc(shop.name.slice(0,1))+'</span>')+'</span><div><strong>'+esc(shop.name)+'</strong><small>'+esc(shop.industry||'我的小店')+'</small></div></button><div class="navlabel">工作空间</div>'+nav.map(([p,label,glyph])=>(p==='cloud-products'?'<div class="navlabel cloud-management-label">工作室管理</div>':'')+'<button class="nav '+(page===p?'active':'')+'" onclick="go(\''+p+'\')" '+(page===p?'aria-current="page"':'')+' title="'+label+'">'+icon(glyph)+'<span>'+label+'</span></button>').join('')+'<div class="sidebottom"><div class="trial"><b>给热爱，多一点从容</b>'+trial+'<div class="progress"><i style="width:'+Math.round(remaining/5*100)+'%"></i></div><button class="link" onclick="go(\'cloud-pricing\')">查看小店方案</button></div><button class="sidefoot '+(page==='cloud-profile'?'active':'')+'" onclick="go(\'cloud-profile\')" aria-label="个人信息">'+avatar+'<div class="side-profile-label"><strong>'+esc(name)+'</strong><small>'+esc(profile?.title||'工作室管理员')+'</small></div></button></div></aside><button class="menu-shade" aria-label="关闭导航" onclick="uiMenu(false)"></button><main class="main"><header class="topbar"><button class="menu-toggle iconbtn" aria-label="打开导航" aria-expanded="false" onclick="uiMenu(true)">'+icon('orders')+'</button><div class="crumb">工作空间 <span class="cloud-crumb-divider">/</span><b>'+title+'</b></div><div class="topright"><span class="crumb">'+new Date().toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'})+'</span><button class="profile-top-button" onclick="go(\'cloud-profile\')" aria-label="打开个人信息">'+avatar+'</button><button class="link cloud-logout" data-cloud="logout">退出登录</button></div></header><div class="content cloud-main">'+header+status()+content+'<p class="footnote">小店有数 · 生意心里有数，日常多点从容。</p></div></main></div>';
+    const side=root().querySelector('.sidebar');if(side&&typeof matchMedia==='function'){const hidden=matchMedia('(max-width:900px)').matches;side.setAttribute('aria-hidden',String(hidden));side.inert=hidden;}
+  }
+  async function loadDashboard(){
+    const ticket=epoch,day=cloudDay();
+    const [summary,production]=await Promise.all([service.dashboard(workspace.shop.id,day),['plus','pro'].includes(workspace.access?.tier)?service.production(workspace.shop.id,day):Promise.resolve(null)]);
+    if(ticket===epoch)dashboard={...summary,production:production?.preview||null,changed:production?.changed||false};
   }
   function overview(){
-    const {shop,access}=workspace,plan={free:'Free 基础版',plus:'Plus 日常版',pro:'Pro 专业版'}[access?.tier]||'待读取';
-    shell(`<div class="notice">已接入登录、店铺资料、商品与订单。制作、备料和文件上传均已接入，当前处于开发联调。</div><div class="cloud-stats"><section class="card cardbody"><p class="crumb">当前方案</p><h2>${plan}</h2><p class="crumb">${access?.trial_ends_at?`试用截止：${esc(new Date(access.trial_ends_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}`:''}</p></section><section class="card cardbody"><p class="crumb">在售商品</p><h2>${esc(access?.product_count??0)} / ${esc(access?.product_limit??0)}</h2></section><section class="card cardbody"><p class="crumb">本月新增订单</p><h2>${esc(access?.monthly_order_count??0)} / ${esc(access?.monthly_order_limit??0)}</h2></section></div><section class="card"><div class="cardhead"><h2>我的店铺</h2><button class="link" onclick="go('cloud-settings')">编辑资料</button></div><dl class="cardbody cloud-details"><div><dt>店铺名称</dt><dd>${esc(shop.name)}</dd></div><div><dt>店主称呼</dt><dd>${esc(shop.contact_name)}</dd></div><div><dt>自提地点</dt><dd>${esc(shop.pickup_location)}</dd></div><div><dt>经营类型</dt><dd>${esc(shop.industry)||'未填写'}</dd></div></dl></section>`);
+    if(!dashboard){shell('<section class="card cardbody"><p>正在整理今天的订单与制作任务…</p><button class="btn" data-cloud="dashboard">读取今日概览</button></section>');return;}
+    const day=cloudDay(),valid=dashboard.today.filter(o=>!o.cancelled),confirmed=valid.filter(o=>o.confirmed),waiting=confirmed.filter(o=>o.stage<2),rows=dashboard.production?.rows||[],missing=dashboard.production?.missing_recipes||[];
+    const badge=(title,value,unit,note)=>'<section class="stat"><div class="label">'+title+'</div><strong>'+value+'<em> '+unit+'</em></strong><p>'+note+'</p></section>';
+    const openOrder=o=>'<button class="btn btn-xs-outline" data-commerce="detail" data-id="'+esc(o.id)+'">查看</button>';
+    const recent='<section class="card"><div class="cardhead"><h2>最近订单</h2><button class="link" onclick="go(\'cloud-orders\')">查看全部订单</button></div><div class="tablewrap"><table><thead><tr><th>订单 / 客户</th><th>交付时间</th><th>金额</th><th>状态</th><th></th></tr></thead><tbody>'+dashboard.recent.map(o=>'<tr><td><strong>'+esc(o.customer_name)+'</strong><small>'+esc(o.order_number)+'</small></td><td>'+esc(o.delivery_date)+' '+esc(o.delivery_time.slice(0,5))+'<small>'+(o.delivery_method==='pickup'?'自提':'配送')+'</small></td><td>'+cloudMoney(o.total_cents)+'<small>已收 '+cloudMoney(o.paid_cents)+'</small></td><td>'+cloudTag(o)+'</td><td>'+openOrder(o)+'</td></tr>').join('')+(dashboard.recent.length?'':'<tr><td colspan="5" class="empty">还没有订单，先记下第一份预订吧。</td></tr>')+'</tbody></table></div></section>';
+    const tasks='<section class="card"><div class="cardhead"><h2>需要留意</h2><span class="tag">'+(dashboard.pending+(missing.length?1:0))+' 项待办</span></div><div class="cardbody">'+(dashboard.pending?'<div class="todo"><div><p>'+dashboard.pending+' 笔订单尚未确认</p><small>确认后才会计入制作与备料清单。</small><button class="btn btn-xs-outline" onclick="go(\'cloud-orders\')">查看订单</button></div></div>':'')+(missing.length?'<div class="todo"><div><p>'+missing.length+' 款产品缺少配方</p><small>先补齐配方，才能准确计算用料。</small><button class="btn btn-xs-outline" onclick="go(\'cloud-products\')">管理产品与配方</button></div></div>':'')+'<div class="todo"><div><p>开工前，再核对一次</p><small>'+(dashboard.changed?'实时需求已变化，请核对制作单。':'生成制作单后有订单变化，系统会提醒差异。')+'</small><button class="btn btn-xs-outline" onclick="go(\'cloud-production\')">查看制作计划</button></div></div></div></section>';
+    const upcoming='<section class="card"><div class="cardhead"><h2>接下来交付</h2><button class="link" onclick="go(\'cloud-delivery\')">全部</button></div><div class="cardbody">'+waiting.sort((a,b)=>a.delivery_time.localeCompare(b.delivery_time)).slice(0,4).map(o=>'<div class="deliverymini"><span class="time">'+o.delivery_time.slice(0,5)+'</span><span class="dotline"></span><div><p>'+esc(o.customer_name)+'</p><small>'+(o.delivery_method==='pickup'?'自提':'配送')+' · '+o.items.reduce((n,i)=>n+i.quantity,0)+' 份</small></div><span class="mlauto">'+openOrder(o)+'</span></div>').join('')+(waiting.length?'':'<p class="crumb">今天暂无待交付订单。</p>')+'</div></section>';
+    shell(heading('早上好，'+(workspace.profile?.display_name||workspace.shop.contact_name)+' ☀','新鲜的一天，从有序的准备开始。','<button class="btn" data-commerce="import-orders">'+icon('upload')+'导入订单</button><button class="btn primary" data-commerce="new-order">'+icon('plus')+'新增订单</button>')+'<section class="hero"><div><h2>生意心里有数，日常多点从容</h2><p>今天有 '+waiting.length+' 笔订单等待交付。<br>制作、备料、包装，一张清单，心里有数。</p><button class="btn primary" onclick="go(\'cloud-production\')">查看今日制作计划</button></div><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></section><div class="stats">'+badge('今日交付订单',valid.length,'笔',confirmed.filter(o=>o.stage===2).length+' 笔已交付，其余有序准备中')+badge('今日制作数量',dashboard.production?.totals?.demand??'—','枚 / 份',rows.length+' 款产品，按已确认订单汇总')+badge('待包装订单',confirmed.filter(o=>o.stage===0).length,'笔','先核对包装，再交到客人手里')+badge('今日待收款',cloudMoney(valid.reduce((n,o)=>n+Math.max(0,o.total_cents-o.paid_cents),0)),'','商家手动记账')+'</div><div class="grid"><div><section class="card"><div class="cardhead"><h2>制作概览 <small>'+day.slice(5).replace('-',' 月 ')+' 日</small></h2><button class="link" onclick="go(\'cloud-production\')">查看完整制作计划</button></div><div class="tablewrap"><table><thead><tr><th>产品</th><th>订单需求</th><th>计划产量</th><th>配方状态</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.name)+'</strong></td><td><span class="quantity">'+r.need+'</span> 份</td><td>'+r.made+'<div class="bar"><i style="width:'+Math.min(100,r.need/Math.max(1,r.made)*100)+'%"></i></div></td><td><span class="tag '+(r.recipe_missing?'red':'green')+'">'+(r.recipe_missing?'待补充配方':'已配置')+'</span></td></tr>').join('')+(rows.length?'':'<tr><td colspan="4" class="empty">'+(workspace.access?.tier==='free'?'当前为 Free 基础版，可在价格方案中了解制作与备料功能。':'今天还没有制作任务，确认订单后会显示在这里。')+'</td></tr>')+'</tbody></table></div></section>'+recent+'</div><div class="rightcol">'+tasks+upcoming+'</div></div>');
   }
-  function settingsView(){shell(`<section class="card cardbody"><h2>数据备份</h2><p class="cloud-auth-note">导出本店业务记录和文件路径；不包含账号密码或原始图片文件。</p><button class="btn" data-cloud="backup">导出业务备份 JSON</button></section>${files?'<section class="card cardbody cloud-file-grid">'+files.panel('logo',workspace.shop)+files.panel('document',workspace.shop)+'</section>':''}<section class="card"><div class="cardhead"><h2>店铺基本信息</h2></div><form class="cardbody" data-cloud-form="shop"><div class="formgrid">${shopFields(workspace.shop)}</div><div class="actions"><button class="btn primary">保存店铺资料</button></div></form></section>`);}
+  function settingsView(){shell('<div class="settinggrid"><section class="card"><div class="cardhead"><h2>基本信息</h2></div><form class="cardbody" data-cloud-form="shop"><div class="formgrid">'+shopFields(workspace.shop)+'</div><div class="actions"><button class="btn primary">保存设置</button></div></form></section><div><section class="card"><div class="cardhead"><h2>店铺标志与资料</h2></div><div class="cardbody cloud-file-grid">'+(files?files.panel('logo',workspace.shop)+files.panel('document',workspace.shop):'')+'</div></section><section class="card"><div class="cardhead"><h2>数据备份</h2></div><div class="cardbody"><p class="cloud-auth-note">导出本店业务记录和文件路径，便于留存。不包含账号密码或原始图片文件。</p><button class="btn" data-cloud="backup">导出业务备份 JSON</button></div></section></div></div>');}
   function profileView(){
-    const p=workspace.profile;
-    if(!p){shell('<div class="notice">个人资料暂时无法读取，请重新读取。</div>');return;}
-    shell(`${files?'<section class="card cardbody">'+files.panel('avatar',p)+'</section>':''}<section class="card"><div class="cardhead"><h2>我的资料</h2></div><form class="cardbody" data-cloud-form="profile"><div class="formgrid">${field('显示名称','display_name',p.display_name,{required:true,max:24})}${field('店内职务','title',p.title,{max:24})}${field('联系电话（选填）','phone',p.phone,{type:'tel',max:30})}${field('联系邮箱（选填）','contact_email',p.contact_email,{type:'email',max:254})}<label class="field full">个人简介<textarea name="bio" rows="3" maxlength="160">${esc(p.bio)}</textarea></label></div><p class="cloud-auth-note">联系邮箱用于店铺资料，不会更改登录账号。修改个人称呼也不会改动店铺联系人。</p><button class="btn primary">保存个人资料</button></form></section>`);
+    const p=workspace.profile;if(!p){shell('<div class="notice">个人资料暂时无法读取，请重新读取。</div>');return;}
+    shell('<div class="settinggrid"><section class="card cloud-profile-edit"><div class="cardhead"><h2>我的资料</h2></div><div class="cardbody">'+(files?files.panel('avatar',p):'')+'<form data-cloud-form="profile"><div class="formgrid">'+field('显示名称','display_name',p.display_name,{required:true,max:24})+field('店内职务','title',p.title,{max:24})+field('联系电话（选填）','phone',p.phone,{type:'tel',max:30})+field('联系邮箱（选填）','contact_email',p.contact_email,{type:'email',max:254})+'<label class="field full">个人简介<textarea name="bio" rows="3" maxlength="160">'+esc(p.bio)+'</textarea><small>最多 160 字</small></label></div><div class="actions"><button class="btn primary">保存个人信息</button><button class="btn" type="button" data-cloud="refresh">取消修改</button></div></form></div></section><div><section class="card"><div class="cardhead"><h2>显示预览</h2></div><div class="cardbody cloud-profile-preview">'+(files?.avatar()||'<span class="avatar">'+esc(p.display_name.slice(0,1))+'</span>')+'<h3>'+esc(p.display_name)+'</h3><p>'+esc(workspace.shop.name)+'</p><span class="tag">'+esc(p.title||'工作室管理员')+'</span></div></section><section class="card"><div class="cardhead"><h2>资料如何使用</h2></div><div class="cardbody"><p class="cloud-auth-note">头像和显示名称会用于侧栏与顶部的个人入口。</p><p class="cloud-auth-note">个人资料与工作室信息分别维护；修改个人称呼不会更改店铺对外联系人。联系邮箱不会更改登录账号。</p><button class="link" onclick="go(\'cloud-settings\')">管理工作室信息</button></div></section></div></div>');
   }
   function membershipView(){
     const current=workspace.access?.tier||'free';
     shell(`<section class="card cardbody"><h2>当前方案：${esc(SHOP_PLANS.find(p=>p.id===current)?.name||current)}</h2><p class="cloud-auth-note">试用与额度由服务端管理，到期不自动扣费。订阅付款尚未开放，Pro 专业版即将推出。</p></section><div class="plans-grid">${SHOP_PLANS.map(p=>`<article class="plan-card ${p.id===current?'selected':''}"><h2>${p.name}</h2><div class="plan-price"><span>¥</span><strong>${p.price}</strong><small>/ 月</small></div><p>${p.note}</p><p class="cloud-auth-note">${p.quota}</p><ul>${p.features.map(t=>`<li>${icon('check')}<span>${t}</span></li>`).join('')}${p.planned.map(t=>`<li class="plan-feature-planned"><span class="planned-dot" aria-hidden="true"></span><span>${t}</span></li>`).join('')}</ul><button class="btn" disabled>${p.id===current?'当前方案':p.id==='pro'?'即将推出':'暂未开放切换'}</button></article>`).join('')}</div>`);
   }
-  function lockForms(){root().querySelectorAll('form input,form textarea,form select,form button,[data-cloud="refresh"],[data-commerce],[data-production],[data-file-kind],.cloud-nav button,[data-cloud="logout"]').forEach(el=>{if(busy)el.disabled=true;});}
+  function lockForms(){root().querySelectorAll('form input,form textarea,form select,form button,[data-cloud="refresh"],[data-commerce],[data-production],[data-file-kind],.sidebar button,[data-cloud="logout"]').forEach(el=>{if(busy)el.disabled=true;});}
   function unlockForms(){root().querySelectorAll('form input,form textarea,form select,form button,[data-cloud="refresh"],[data-cloud="logout"]').forEach(el=>el.disabled=false);}
   function refreshStatus(){const el=root().querySelector('.cloud-error');if(el)el.textContent=error;const ok=root().querySelector('.cloud-status');if(ok)ok.textContent=message;}
   render=function(){
     if(config.mode==='cloud'){
-      const routes={dashboard:'cloud-workspace',orders:'cloud-orders',products:'cloud-products',production:'cloud-production',materials:'cloud-materials',delivery:'cloud-orders',settings:'cloud-settings',profile:'cloud-profile',pricing:'cloud-pricing',login:'cloud-login',setup:'cloud-workspace',start:'cloud-login',trial:'cloud-workspace'};
+      const routes={dashboard:'cloud-workspace',orders:'cloud-orders',products:'cloud-products',production:'cloud-production',materials:'cloud-materials',delivery:'cloud-delivery',settings:'cloud-settings',profile:'cloud-profile',pricing:'cloud-pricing',login:'cloud-login',setup:'cloud-workspace',start:'cloud-login',trial:'cloud-workspace'};
       if(routes[page]){page=routes[page];location.hash=page;}
     }
     if(workspace&&page==='cloud-login'){page='cloud-workspace';location.hash=page;}
@@ -91,7 +117,7 @@
     if(!initialized){root().innerHTML='<main class="cloud-loading" role="status">正在检查登录状态…</main>';return;}
     if(!workspace){loginView();return;}
     if(!workspace.shop){setupView();lockForms();return;}
-    if(['cloud-products','cloud-orders'].includes(page)&&commerce)shell(commerce.view(page));
+    if(['cloud-products','cloud-orders','cloud-delivery'].includes(page)&&commerce)shell(commerce.view(page));
     else if(['cloud-production','cloud-materials'].includes(page)&&planning)shell(planning.view(page));
     else if(page==='cloud-qa'&&qa)shell(qa.view());
     else if(page==='cloud-pricing')membershipView();
@@ -103,7 +129,7 @@
     if(!service||busy||loading)return;
     loading=true;clearData(true);const ticket=epoch;
     if(isCloud())root().innerHTML='<main class="cloud-loading" role="status">正在读取店铺资料…</main>';
-    try{const data=await service.restore();if(ticket!==epoch)return;workspace=data;if(data?.shop)await Promise.all([commerce?.hydrate(data),files?.hydrate(data)]);}
+    try{const data=await service.restore();if(ticket!==epoch)return;workspace=data;if(data?.shop)await Promise.all([commerce?.hydrate(data),files?.hydrate(data),loadDashboard()]);}
     catch(e){if(ticket===epoch)error=MerchantCloud.friendlyError(e);}
     finally{loading=false;initialized=true;if(isCloud())render();}
   }
@@ -122,12 +148,12 @@
         const password=fields.password;delete fields.password;
         form.elements.password.value='';
         workspace=await service.signIn(fields.email,password);
-        if(workspace?.shop)await Promise.all([commerce?.hydrate(workspace),files?.hydrate(workspace)]);
+        if(workspace?.shop)await Promise.all([commerce?.hydrate(workspace),files?.hydrate(workspace),loadDashboard()]);
         page='cloud-workspace';location.hash=page;
       }else{
         const ticket=epoch;
         if(action==='create'){
-          const data=await service.createShop(fields);if(ticket!==epoch)return;workspace=data;await Promise.all([commerce?.hydrate(data),files?.hydrate(data)]);
+          const data=await service.createShop(fields);if(ticket!==epoch)return;workspace=data;await Promise.all([commerce?.hydrate(data),files?.hydrate(data),loadDashboard()]);
         }else if(action==='shop'){
           const data=await service.saveShop(workspace.shop,fields);if(ticket!==epoch)return;workspace.shop=data;
         }else if(action==='profile'){
@@ -143,9 +169,12 @@
     const productionAction=event.target.closest('[data-production]');
     if(productionAction){if(!busy&&!loading)await planning?.click(productionAction);return;}
     const commerceAction=event.target.closest('[data-commerce]');
+    if(commerceAction&&!['cloud-products','cloud-orders','cloud-delivery'].includes(page)){page='cloud-orders';location.hash=page;}
+
     if(commerceAction&&['remove-row','add-ingredient','add-component'].includes(commerceAction.dataset.commerce)){const f=commerceAction.closest('[data-commerce-form="product"]');if(f)f.dataset.dirty='true';}
     if(commerceAction){if(!busy&&!loading)await commerce?.click(commerceAction);return;}
     const action=event.target.closest('[data-cloud]')?.dataset.cloud;
+    if(action==='dashboard')await runCommerce(loadDashboard);
     if(action==='backup')await runCommerce(async()=>{const data=await service.backup();MerchantTransfer.download('小店有数业务备份.json',JSON.stringify(data,null,2),'application/json');message='业务备份已生成，不含密码和原始图片文件。';});
     if(action==='refresh')await refresh();
     if(action==='logout'){

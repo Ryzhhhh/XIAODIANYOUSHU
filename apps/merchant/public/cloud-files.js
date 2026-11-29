@@ -40,5 +40,6 @@ window.createCloudFiles=function(ctx){
     });
   }
   const avatar=()=>urls.avatar?`<img class="cloud-header-avatar" src="${esc(urls.avatar)}" alt="个人头像">`:'';
-  return {reset,hydrate,panel,change,avatar};
+  const logo=()=>urls.logo?'<img src="'+esc(urls.logo)+'" alt="店铺标志">':'';
+  return {reset,hydrate,panel,change,avatar,logo};
 };

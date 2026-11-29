@@ -199,11 +199,25 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       if(search)query=query.ilike('customer_name','%'+search.replace(/[%_\\]/g,'\\$&')+'%');
       const response=await query.range(offset,offset+24);return {rows:result(response),count:response.count};
     }),
+    order:(shopId,orderId)=>checked(async()=>result(await db.from('orders').select('*,items:order_items(product_id,quantity,product_name,unit_price_cents,line_total_cents,position)').eq('shop_id',shopId).eq('id',orderId).maybeSingle())),
     orderEvents:(shopId,orderId)=>checked(async()=>result(await db.from('order_events')
       .select('id,event_type,created_at,details').eq('shop_id',shopId).eq('order_id',orderId)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50))),
     saveProduct:(shopId,product,version=null)=>mutate('save_product',shopId,{p_product:product,p_expected_version:version}),
     saveOrder:(shopId,order,version=null)=>mutate('save_order',shopId,{p_order:order,p_expected_version:version}),
+    dashboard:(shopId,day)=>checked(async()=>{
+      const columns='id,order_number,customer_name,delivery_date,delivery_time,delivery_method,total_cents,paid_cents,confirmed,cancelled,stage,items:order_items(quantity)';
+      const [recent,pending]=await Promise.all([
+        db.from('orders').select(columns).eq('shop_id',shopId).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(3),
+        db.from('orders').select('id',{count:'exact',head:true}).eq('shop_id',shopId).eq('cancelled',false).eq('confirmed',false)
+      ]);
+      let today=[];
+      for(let offset=0;;offset+=500){
+        const batch=result(await db.from('orders').select(columns).eq('shop_id',shopId).eq('delivery_date',day).order('id',{ascending:true}).range(offset,offset+499));
+        today.push(...batch);if(batch.length<500)break;
+      }
+      result(pending);return {recent:result(recent),today,pending:pending.count||0};
+    }),
     async importOrder(shopId,externalId,order){
       if(!externalId||externalId.length>80)fail('22023');
       const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('xdys-import-v1:'+shopId+':'+externalId)));

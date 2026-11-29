@@ -99,3 +99,25 @@ Free 到期后不能生成或调整新的 Plus 制作备料内容，但仍可读
 
 测试脚本：`supabase/tests/production_material_api.sql`，41 组事务内业务与权限断言；只读审计位于 `production_material_api_audit.sql`。
 后续仍需 Storage 文件权限、真实 Auth 流程、前端连接、预览和端到端验收。本步骤未修改或发布正式网站。
+
+### 第 7 步：私有文件存储与访问规则
+
+通过 Supabase Storage 页面创建三个私有存储桶，配置记录在 `supabase/storage-buckets.json`；每个文件最多 1 MiB。
+
+- `merchant-avatars`：JPG、PNG、WebP，路径为 `<user-id>/avatar.<ext>`。
+- `merchant-images`：JPG、PNG、WebP，店铺标志路径为 `<shop-id>/logos/logo.<ext>`，商品图片为 `<shop-id>/products/<product-id>.<ext>`。
+- `merchant-documents`：PDF，路径为 `<shop-id>/attachments/document.pdf`。
+
+文件操作只通过 Storage API 完成，不能用 SQL 改写或删除真实 `storage.objects` 记录。
+先创建店铺或商品，再上传文件，并将路径保存到 `avatar_path`、`logo_path`、`photo_path` 或新增的 `shops.attachment_path`。
+资料字段只保存对象路径，不保存公开 URL 或会过期的签名链接。接通前端时，用当前登录身份创建短期签名链接，登出后清理本机图片链接缓存。
+
+迁移：`supabase/migrations/202611290004_private_storage_policies.sql`。
+文件读取、插入、覆盖和移除按用户或店铺归属校验；商品图片写入还要求商品处于在售状态。归档商品图片仍允许店主读取和清理。
+受限辅助函数只负责判断路径归属，不返回外店资料；其所在 private schema 没有向客户端开放 USAGE，也没有向匿名用户开放业务表读取。
+额外的 restrictive 策略阻止其他宽泛策略意外开放这三个桶，客户端也不能把桶改为公开或更改其配置。
+
+`supabase/tests/private_storage_policies.sql` 将已安装策略复制到事务临时表，再以 A、B 两个虚构账号验证策略表达式；31 项断言已通过。不向真实文件存储写入元数据，结束后回滚所有测试资料。
+这属于数据库权限规则测试，不等于真实上传、下载或签名链接已验收。文件内容、MIME、大小限制及链接过期行为仍须在真实登录和前端接入后通过 Storage API 测试。
+只读审计：`supabase/tests/private_storage_audit.sql`。
+当前前端尚未连接这些存储桶，正式网站未更新。

@@ -1,0 +1,5 @@
+[
+  {"id":"merchant-avatars","public":false,"file_size_limit":1048576,"allowed_mime_types":["image/jpeg","image/png","image/webp"]},
+  {"id":"merchant-images","public":false,"file_size_limit":1048576,"allowed_mime_types":["image/jpeg","image/png","image/webp"]},
+  {"id":"merchant-documents","public":false,"file_size_limit":1048576,"allowed_mime_types":["application/pdf"]}
+]

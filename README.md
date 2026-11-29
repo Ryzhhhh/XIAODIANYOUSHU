@@ -4,6 +4,13 @@
 
 **当前版本是可交互前端，订单和个人资料保存在各自浏览器中。没有真实身份验证、支付或会员权限校验。部署前端不等于已经可以接收真实订单。** 正式使用前请完成 [上线准备](docs/PRODUCTION-READINESS.md)。
 
+## 在线访问
+
+- [官网](https://xiaodianyoushu.pages.dev/)
+- [商家后台版本](https://xiaodianyoushu.pages.dev/#dashboard)
+
+Cloudflare Pages 已连接此仓库的 `main` 分支。修改后提交并推送，平台会自动检查、构建并更新以上网址。
+
 ## 在 VS Code 中运行
 
 安装 Node.js 24，然后用 VS Code 打开整个项目文件夹，或打开 `XIAODIANYOUSHU.code-workspace`。在 VS Code 终端执行：
@@ -50,6 +57,6 @@ wrangler.toml         Cloudflare Pages 构建目录配置
 
 仓库：https://github.com/Ryzhhhh/XIAODIANYOUSHU
 
-推送后 GitHub Actions 运行检查和构建。网站可通过 Cloudflare Pages 连接这个 GitHub 仓库自动部署，构建命令 `npm run build`，输出目录 `build`。具体步骤见 [部署指南](docs/DEPLOYMENT.md)。
+推送后 GitHub Actions 运行检查和构建。网站已通过 Cloudflare Pages 连接这个 GitHub 仓库自动部署，构建命令 `npm test && npm run build`，输出目录 `build`。具体步骤见 [部署指南](docs/DEPLOYMENT.md)。
 
 GitHub Pages 不适合用来托管本项目的正式商业 SaaS 或交易功能；本项目没有配置 GitHub Pages 发布。源码中不包含 ChatGPT Sites 内部部署配置、凭据或浏览器业务数据。

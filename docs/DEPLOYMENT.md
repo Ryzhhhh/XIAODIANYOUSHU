@@ -71,3 +71,14 @@ npm run preview
 `.env`、`.dev.vars`、本地 Cloudflare 状态和私钥文件已排除，构建复制也会过滤相关文件。
 
 这套配置用于静态作品集站点。真实身份认证、跨设备数据与在线收款仍需另行开发。
+
+## 已发布网址与更新方法
+
+- 官网：https://xiaodianyoushu.pages.dev/
+- 商家后台版本：https://xiaodianyoushu.pages.dev/#dashboard
+- Cloudflare Pages 项目：`xiaodianyoushu`。
+- 首次生产部署已成功；页面、商品图片、测试录单、刷新保存、制作与备料联动已在线验收。
+
+在 VS Code 中完成修改、本机验证后，到「源代码管理」填写提交说明并提交，再点击「同步更改」（或运行 `git push origin main`）。Cloudflare 会自动构建并发布；在 Workers & Pages → xiaodianyoushu → Deployments 查看结果。成功后刷新以上网址即可看到更新，网址无需更换。
+
+若构建检查失败，先查看 Build log 并修复，再推送；未成功发布的构建不会替换当前生产版本。

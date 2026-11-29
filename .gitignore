@@ -17,3 +17,7 @@ project.private.config.json
 *.key
 *.p12
 *.pfx
+
+# Generated browser SDK and public connection configuration
+apps/merchant/public/vendor/
+apps/merchant/public/cloud-config.js

@@ -1,10 +1,12 @@
 import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {prepareCloudAssets} from './cloud-assets.mjs';
+await prepareCloudAssets();
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dest=path.join(root,'build');
 await rm(dest,{recursive:true,force:true});await mkdir(dest,{recursive:true});
 const excluded = /^(?:\.env(?:\..*)?|\.dev\.vars(?:\..*)?|\.git|\.openai|\.wrangler)$/;
 await cp(path.join(root,'apps/merchant/public'),dest,{recursive:true,filter:source=>!excluded.test(path.basename(source))&&!/\.(?:pem|key|p12|pfx)$/i.test(source)});
 await writeFile(path.join(dest,'_headers'),'/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
-console.log('Built frontend: build/ (website + merchant). No backend is included.');
+console.log('Built frontend: build/ (website + merchant; optional Supabase connection).');

@@ -13,5 +13,9 @@
     "test": "node scripts/check.mjs",
     "preview": "node scripts/dev.mjs --built"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
+    "esbuild": "0.28.2"
+  }
 }

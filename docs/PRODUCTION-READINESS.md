@@ -183,3 +183,19 @@ Free 到期后不能生成或调整新的 Plus 制作备料内容，但仍可读
 自动测试补充：网络结果不明时跨服务实例保留原 UUID / 原始参数、阻止不同提交插队、成功重放后清理；版本 / 额度拒绝可恢复操作；整数金额边界；订单快照显示、未收齐交付显示、客户内容转义、已交付编辑确认、Free 新增礼盒过滤、退出清理。`npm test` 和构建通过。
 待后续完整联调：真实双账号隔离、超过 25 笔的分页翻页、浏览器断网重放、跨设备、生产 / 备料网页连接、文件传输、导入导出与打印接入；本步骤不是最终上线验收。
 所有修改仅保存在本地 `backend/supabase-dev`，正式网站和 GitHub main 均未更新。
+
+### Cloud production, files and transfer verification
+
+Latest status: local backend/supabase-dev only; production has not changed.
+
+Connected immutable production plans, batch adjustments, live/historical material checks, print entry, private avatar/logo/product/PDF uploads, CSV import/export and business JSON export. Migration 005 uses unique file paths to avoid overwriting an earlier image during concurrent updates.
+
+Live development-account results:
+- Demand 3; production changed 12 to 18; flour changed 600g to 900g. Available 100g retained; suggested 800g; readiness invalidated. Historical v1 retained 600g and its previous check. Two immutable plan versions saved.
+- Avatar, logo, tiny valid product PNG and PDF uploaded through Storage. Reloaded images decoded; a private PDF signed link was generated. Anonymous object reads and signing rejected.
+- One CSV order imported at current price 20 yuan, unconfirmed. CSV and JSON downloaded. Backup contained 3 orders, 2 products and 2 plans, without auth credentials.
+- All 36 Storage policy mirror assertions passed and fixture data rolled back.
+- SDK auth channels isolated per browser tab; real session reload passed. Configured cloud mode redirects existing merchant entry routes into the cloud backend; unconfigured production remains demo mode.
+- npm test and npm run build passed.
+
+Pending: real two-account read/write/private-file isolation, cross-device testing, more-than-25-row pagination, browser offline retry, native print dialog and backup restoration. JSON export is not a restore feature. Failed reference updates may leave private orphan uploads; cleanup tooling is not implemented. Email signup/reset awaits sender-domain setup; paid subscriptions and Pro features are not open. Remote preview and production release remain separate, with user preview acceptance required before production.

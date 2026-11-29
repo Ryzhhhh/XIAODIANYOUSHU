@@ -37,10 +37,37 @@ export function moneyToCents(value){
   if(cents>1000000000000)fail('22023');return cents;
 }
 
+export async function validateUpload(file,document=false){
+  if(!file||file.size<=0||file.size>1048576)throw {code:'22023',message:'请选择不超过 1MB 的非空文件'};
+  const header=new Uint8Array(await file.slice(0,16).arrayBuffer());
+  const ascii=(start,end)=>String.fromCharCode(...header.slice(start,end));
+  const types=document?{'application/pdf':['pdf',ascii(0,5)==='%PDF-']}:{
+    'image/jpeg':['jpg',header[0]===255&&header[1]===216&&header[2]===255],
+    'image/png':['png',[137,80,78,71,13,10,26,10].every((v,i)=>header[i]===v)],
+    'image/webp':['webp',ascii(0,4)==='RIFF'&&ascii(8,12)==='WEBP']
+  };
+  const match=types[file.type];if(!match?.[1])throw {code:'22023',message:document?'请选择有效的 PDF 文件':'请选择有效的 JPG、PNG 或 WebP 图片'};
+  return match[0];
+}
+
+export function tabStorageKey(base,storage){
+  if(!storage?.getItem||!storage?.setItem)return base;
+  let tab=storage.getItem('xdys-tab-id');
+  if(!/^[0-9a-f-]{36}$/.test(tab||'')){tab=crypto.randomUUID();storage.setItem('xdys-tab-id',tab);}
+  const key=base+'.tab-'+tab;
+  // Upgrade the original tab-local session without exposing it or logging it.
+  for(const suffix of ['', '.pending']){
+    const old=storage.getItem(base+suffix);
+    if(old&&!storage.getItem(key+suffix)){storage.setItem(key+suffix,old);storage.removeItem(base+suffix);}
+  }
+  return key;
+}
+
 export function createMerchantService(config,{client,storage,onSessionChange=()=>{}}={}) {
   const safe=validateConfig(config);
   if(!safe)return null;
-  const storageKey='xdys-dev-'+new URL(safe.url).hostname.split('.')[0];
+  const baseKey='xdys-dev-'+new URL(safe.url).hostname.split('.')[0];
+  const storageKey=client?baseKey:tabStorageKey(baseKey,storage);
   const db=client||createClient(safe.url,safe.publishableKey,{
     auth:{storage,storageKey,persistSession:true,
       autoRefreshToken:true,detectSessionInUrl:false},
@@ -112,7 +139,7 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
     }
     pendingWrite(null);return response.data;
   }
-  async function mutate(operation,shopId,args){
+  async function mutate(operation,shopId,args,requestId=null){
     const ticket=generation,u=await user();if(ticket!==generation)fail('SESSION_CHANGED');
     let pending=pendingRead();
     const input={p_shop_id:shopId,...args};
@@ -120,10 +147,15 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       const {p_request_id,...previous}=pending.args;
       if(pending.userId!==u.id||pending.operation!==operation||JSON.stringify(previous)!==JSON.stringify(input))fail('PENDING_MUTATION');
     }else{
-      pending={userId:u.id,operation,args:{...input,p_request_id:crypto.randomUUID()}};
+      pending={userId:u.id,operation,args:{...input,p_request_id:requestId||crypto.randomUUID()}};
       pendingWrite(pending); // If storage is full, do not send a non-recoverable request.
     }
     return runPending(pending);
+  }
+  async function imageLinks(bucket,paths){
+    if(!paths.length)return new Map();
+    const links=result(await db.storage.from(bucket).createSignedUrls([...new Set(paths)],300));
+    return new Map(links.filter(l=>!l.error&&l.signedUrl).map(l=>[l.path,l.signedUrl]));
   }
   return {
     async signIn(email,password){
@@ -156,7 +188,8 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
         allRows('products',shopId,['id']),allRows('recipe_ingredients',shopId,['product_id','position']),
         allRows('product_components',shopId,['gift_id','component_id'])
       ]);
-      return products.map(p=>({...p,recipe:recipe.filter(r=>r.product_id===p.id),
+      const links=await imageLinks('merchant-images',products.map(p=>p.photo_path).filter(Boolean));
+      return products.map(p=>({...p,photo_url:links.get(p.photo_path)||'',recipe:recipe.filter(r=>r.product_id===p.id),
         components:components.filter(c=>c.gift_id===p.id)}));
     }),
     orders:(shopId,{offset=0,date='',search=''}={})=>checked(async()=>{
@@ -171,8 +204,91 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50))),
     saveProduct:(shopId,product,version=null)=>mutate('save_product',shopId,{p_product:product,p_expected_version:version}),
     saveOrder:(shopId,order,version=null)=>mutate('save_order',shopId,{p_order:order,p_expected_version:version}),
+    async importOrder(shopId,externalId,order){
+      if(!externalId||externalId.length>80)fail('22023');
+      const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('xdys-import-v1:'+shopId+':'+externalId)));
+      bytes[6]=(bytes[6]&15)|128;bytes[8]=(bytes[8]&63)|128;
+      const hex=[...bytes.slice(0,16)].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+      return mutate('save_order',shopId,{p_order:order,p_expected_version:null},id);
+    },
+    exportOrders:(shopId,filter={})=>checked(async()=>{
+      const [rows,items]=await Promise.all([allRows('orders',shopId,['id']),allRows('order_items',shopId,['id'])]);
+      return rows.filter(o=>(!filter.date||o.delivery_date===filter.date)&&(!filter.search||o.customer_name.toLocaleLowerCase().includes(filter.search.toLocaleLowerCase())))
+        .map(o=>({...o,items:items.filter(i=>i.order_id===o.id)}));
+    }),
+    backup:()=>checked(async()=>{
+      const w=await workspace();if(!w.shop)fail('42501');
+      const tables={};
+      await Promise.all(['products','recipe_ingredients','product_components','orders','order_items','order_events','production_plans','production_adjustments','material_checks'].map(async table=>{
+        const sorts=table==='recipe_ingredients'?['product_id','position']:table==='product_components'?['gift_id','component_id']:
+          table==='production_adjustments'?['production_date','product_id']:table==='material_checks'?['production_date','kind','material_name']:['id'];
+        tables[table]=await allRows(table,w.shop.id,sorts);
+      }));
+      return {schema_version:1,exported_at:new Date().toISOString(),shop:w.shop,profile:w.profile,tables};
+    }),
     changeStatus:(shopId,order,action,data={})=>mutate('change_order_status',shopId,{
       p_order_id:order.id,p_action:action,p_expected_version:order.version,p_data:data
+    }),
+    production:(shopId,date)=>checked(async()=>result(await db.rpc('get_production_preview',{p_shop_id:shopId,p_date:date}))),
+    plans:(shopId,date)=>checked(async()=>result(await db.from('production_plans').select('*')
+      .eq('shop_id',shopId).eq('production_date',date).order('revision',{ascending:false}).limit(100))),
+    setQuantity:(shopId,date,row,quantity,version=null)=>mutate('set_production_quantity',shopId,{
+      p_date:date,p_product_id:row.product_id,p_quantity:quantity,p_expected_version:version
+    }),
+    generatePlan:(shopId,date,preview)=>mutate('generate_production_plan',shopId,{
+      p_date:date,p_expected_revision:preview.latest_plan?.revision||0,p_expected_fingerprint:preview.preview.fingerprint
+    }),
+    materials:(shopId,date,planId=null)=>checked(async()=>result(await db.rpc('get_materials',{
+      p_shop_id:shopId,p_date:date,p_plan_id:planId
+    }))),
+    saveMaterial:(shopId,date,row,available,ready,fingerprint,planId=null)=>mutate('save_material_check',shopId,{
+      p_date:date,p_kind:row.kind,p_name:row.name,p_available:available,p_ready:ready,
+      p_expected_version:row.version??null,p_expected_fingerprint:fingerprint,p_plan_id:planId
+    }),
+    fileLinks:w=>checked(async()=>{
+      const [avatar,images,documents]=await Promise.all([
+        imageLinks('merchant-avatars',[w.profile?.avatar_path].filter(Boolean)),
+        imageLinks('merchant-images',[w.shop?.logo_path].filter(Boolean)),
+        imageLinks('merchant-documents',[w.shop?.attachment_path].filter(Boolean))
+      ]);
+      return {avatar:avatar.get(w.profile?.avatar_path)||'',logo:images.get(w.shop?.logo_path)||'',document:documents.get(w.shop?.attachment_path)||''};
+    }),
+    async uploadFile(kind,row,file,shopId=null){
+      const ticket=generation,u=await user(),extension=await validateUpload(file,kind==='document');
+      if(ticket!==generation)fail('SESSION_CHANGED');
+      if(pendingRead())fail('PENDING_MUTATION');
+      const fileId=crypto.randomUUID();let bucket,path;
+      if(kind==='avatar'){
+        if(row.id!==u.id)fail('42501');bucket='merchant-avatars';path=u.id+'/avatars/'+fileId+'.'+extension;
+      }else if(kind==='logo'){bucket='merchant-images';path=row.id+'/logos/'+fileId+'.'+extension;}
+      else if(kind==='document'){bucket='merchant-documents';path=row.id+'/attachments/'+fileId+'.pdf';}
+      else if(kind==='product'){bucket='merchant-images';path=shopId+'/products/'+row.id+'/'+fileId+'.'+extension;}
+      else fail('22023');
+      result(await db.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type,cacheControl:'300'}));
+      if(ticket!==generation)fail('SESSION_CHANGED');
+      try{
+        const record=kind==='product'?await mutate('save_product',shopId,{p_product:{id:row.id,name:row.name,price_cents:row.price_cents,photo_path:path},p_expected_version:row.version}):
+          await update(kind==='avatar'?'profiles':'shops',row,{[kind==='avatar'?'avatar_path':kind==='logo'?'logo_path':'attachment_path']:path});
+        return record;
+      }catch(e){throw {...e,message:e.message,uploadedPath:path};}
+    },
+    isolationProbe:(foreignShopId,file=null)=>checked(async()=>{
+      const own=await workspace();
+      if(!/^[0-9a-f-]{36}$/.test(foreignShopId)||foreignShopId===own.shop?.id)throw {code:'22023',message:'请填写另一个受控测试店铺的 ID'};
+      const [shops,products,orders]=await Promise.all(['shops','products','orders'].map(table=>db.from(table).select('id').eq(table==='shops'?'id':'shop_id',foreignShopId).then(result)));
+      const access=await db.rpc('get_shop_access',{p_shop_id:foreignShopId});
+      // Deliberately attempt a harmless product in a controlled test shop. Correct
+      // ownership checks must reject before any write or quota mutation occurs.
+      const write=await db.rpc('save_product',{p_shop_id:foreignShopId,p_request_id:crypto.randomUUID(),p_product:{name:'隔离验证（不应创建）',price_cents:0},p_expected_version:null});
+      let fileDenied=null;
+      if(file?.path&&['merchant-avatars','merchant-images','merchant-documents'].includes(file.bucket)){
+        const response=await db.storage.from(file.bucket).createSignedUrls([file.path],60);
+        fileDenied=Boolean(response.error&&Number(response.error.status)>=400&&Number(response.error.status)<500)||
+          Boolean(response.data?.length&&response.data.every(x=>x.error&&!x.signedUrl));
+      }
+      return {shopRows:shops.length,productRows:products.length,orderRows:orders.length,
+        accessDenied:access.error?.code==='42501',writeDenied:write.error?.code==='42501',fileDenied};
     }),
     async pending(){const u=await user(),p=pendingRead();return p?.userId===u.id?p:null;},
     pendingLocal(){const p=pendingRead();return p?.userId===identity?p:null;},

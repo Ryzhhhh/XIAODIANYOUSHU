@@ -132,5 +132,28 @@ select set_config('request.jwt.claims','{"role":"anon"}',true);
 select pg_temp.assert_storage((select count(*)=0 from pg_temp.objects),'26 unsigned users cannot read any managed files');
 select pg_temp.expect_storage_error('insert into pg_temp.objects(bucket_id,name) values(''merchant-avatars'',''a7440000-0000-4000-8000-000000000001/avatar.jpg'')','42501','27 unsigned users cannot upload files');
 reset role;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"a7440000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+do $$
+declare a text:=(select value#>>'{}' from storage_context where key='shop_a');
+ b text:=(select value#>>'{}' from storage_context where key='shop_b');
+ p text:=(select value#>>'{}' from storage_context where key='product_a');
+ v text:=gen_random_uuid()::text; saved jsonb;
+begin
+ insert into pg_temp.objects(bucket_id,name) values
+ ('merchant-avatars',auth.uid()::text||'/avatars/'||v||'.png'),
+ ('merchant-images',a||'/logos/'||v||'.png'),
+ ('merchant-images',a||'/products/'||p||'/'||v||'.png'),
+ ('merchant-documents',a||'/attachments/'||v||'.pdf');
+ perform pg_temp.assert_storage((select count(*)=4 from pg_temp.objects where name like '%'||v||'%'),'32 own versioned upload paths pass installed policies');
+ update public.profiles set avatar_path=auth.uid()::text||'/avatars/'||v||'.png' where id=auth.uid();
+ update public.shops set logo_path=a||'/logos/'||v||'.png',attachment_path=a||'/attachments/'||v||'.pdf' where id=a::uuid;
+ saved:=public.save_product(a::uuid,gen_random_uuid(),jsonb_build_object('id',p,'name','文件测试商品','price_cents',100,'photo_path',a||'/products/'||p||'/'||v||'.png'),2);
+ perform pg_temp.assert_storage(saved->>'photo_path'=a||'/products/'||p||'/'||v||'.png','33 versioned product reference accepts its own product path');
+ perform pg_temp.expect_storage_error(format('insert into pg_temp.objects(bucket_id,name) values(''merchant-images'',%L)',b||'/logos/'||v||'.png'),'42501','34 foreign versioned logo remains denied');
+ perform pg_temp.expect_storage_error(format('insert into pg_temp.objects(bucket_id,name) values(''merchant-documents'',%L)',b||'/attachments/'||v||'.pdf'),'42501','35 foreign versioned PDF remains denied');
+ perform pg_temp.expect_storage_error(format('update public.shops set attachment_path=%L where id=%L',b||'/attachments/'||v||'.pdf',a),'23514','36 foreign versioned PDF reference remains denied');
+end $$;
+reset role;
 select test,result from storage_results order by test;
 rollback;

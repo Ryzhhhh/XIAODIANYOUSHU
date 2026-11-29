@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
-import {createMerchantService,validateConfig,friendlyError,moneyToCents} from './cloud-service.mjs';
+import {createMerchantService,validateConfig,friendlyError,moneyToCents,tabStorageKey} from './cloud-service.mjs';
 
 const config={url:'https://abcdefghijklmnopqrst.supabase.co',publishableKey:'sb_publishable_test_only'};
 assert.equal(validateConfig({}),null);
+{
+  const old=new Map([['base','old-session-placeholder'],['base.pending','pending-placeholder']]);
+  const storage={getItem:k=>old.get(k)||null,setItem:(k,v)=>old.set(k,v),removeItem:k=>old.delete(k)};
+  const key=tabStorageKey('base',storage);
+  assert.equal(old.get(key),'old-session-placeholder');assert.equal(old.get(key+'.pending'),'pending-placeholder');
+  assert.equal(tabStorageKey('base',storage),key,'reload reuses the same SDK channel');
+  const another=new Map(),other={getItem:k=>another.get(k)||null,setItem:(k,v)=>another.set(k,v),removeItem:k=>another.delete(k)};
+  assert.notEqual(tabStorageKey('base',other),key,'independent tabs have independent auth broadcast channels');
+}
 for(const bad of ['sb_secret_never_browser','eyJhbGciOiJIUzI1NiJ9.fake.jwt','service_role'])
   assert.throws(()=>validateConfig({...config,publishableKey:bad}));
 assert.throws(()=>validateConfig({...config,url:'https://untrusted.example'}));
@@ -33,8 +42,8 @@ function fake(){
     },
     async rpc(name,args){calls.push([name,args]);return {data:name==='get_shop_access'?{tier:'plus'}:'shop-a',error:null};}
   };
-  const removed=[];
-  const service=createMerchantService(config,{client,storage:{removeItem:key=>removed.push(key)}});
+  const removed=[],stored=new Map();
+  const service=createMerchantService(config,{client,storage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>{stored.delete(key);removed.push(key);}}});
   return {service,queries,calls,removed,user,emit:(event,s)=>callback(event,s),
     setSession:s=>{session=s;},updateResult:v=>{nextUpdate=v;},
     hook:fn=>{queryHook=fn;},logoutError:e=>{signOutError=e;}};
@@ -121,3 +130,14 @@ for(const bad of ['-1','1.001','NaN','Infinity','1e2'])assert.throws(()=>moneyTo
   assert(friendlyError({code:'40001'}).includes('重新读取'));
 }
 console.log('PASS: cloud config rejects privileged keys, tenant scoping, verified identity, server shop creation, optimistic concurrency, field allowlists, session-race protection and local logout cleanup');
+
+{
+  const t=fake();
+  const order={customer_name:'import test',items:[]};
+  await t.service.importOrder('shop-a','IMPORT-001',order);
+  await t.service.importOrder('shop-a','IMPORT-001',order);
+  await t.service.importOrder('shop-b','IMPORT-001',order);
+  const writes=t.calls.filter(([name])=>name==='save_order');
+  assert.equal(writes[0][1].p_request_id,writes[1][1].p_request_id,'repeated import reuses the request');
+  assert.notEqual(writes[0][1].p_request_id,writes[2][1].p_request_id,'import IDs are scoped to the shop');
+}

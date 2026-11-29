@@ -16,5 +16,6 @@ for(const app of ['merchant']){
  if(app==='merchant')run(['cloud-check.mjs'],dir);
  if(app==='merchant')run(['cloud-ui-check.mjs'],dir);
  if(app==='merchant')run(['cloud-commerce-check.mjs'],dir);
+ if(app==='merchant')run(['cloud-features-check.mjs'],dir);
 }
 console.log('PASS: website and merchant entrypoint, script syntax, referenced entry assets and business logic checks');

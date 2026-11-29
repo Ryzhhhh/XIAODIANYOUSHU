@@ -92,3 +92,10 @@ body[data-page="dashboard"] .bar i{background:var(--soft);border-radius:999px;ma
 .productinfo h2{font-size:18px;line-height:27px}
 .productmeta{gap:12px;flex-wrap:wrap}
 @media(max-width:600px){.productcard>.productart{height:180px;flex-basis:180px}}
+
+/* Website large logo: Figma 50:1287; PDF artwork keeps its square proportions. */
+.ui-brand--large{display:flex;align-items:center;justify-content:center;gap:12px;width:232px;height:100px;max-width:100%;background:transparent}
+.ui-brand--large .ui-brand-mark{display:block;flex:0 0 100px;width:100px;height:100px;border-radius:12px;overflow:hidden;background:#edf6fd}
+.ui-brand--large .ui-brand-mark img{display:block;width:100%;height:100%;max-width:100%;object-fit:contain}
+.ui-brand--large .ui-brand-name{font-family:'DingTalk JinBuTi',var(--font-body);font-size:30px;line-height:normal;font-weight:400;color:#000;white-space:nowrap}
+@media(max-width:600px){.setup .ui-brand--large{width:232px;height:100px}.setup .ui-brand--large img{height:100%}}

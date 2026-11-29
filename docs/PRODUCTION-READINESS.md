@@ -199,3 +199,7 @@ Live development-account results:
 - npm test and npm run build passed.
 
 Pending: real two-account read/write/private-file isolation, cross-device testing, more-than-25-row pagination, browser offline retry, native print dialog and backup restoration. JSON export is not a restore feature. Failed reference updates may leave private orphan uploads; cleanup tooling is not implemented. Email signup/reset awaits sender-domain setup; paid subscriptions and Pro features are not open. Remote preview and production release remain separate, with user preview acceptance required before production.
+
+### Two real accounts: tenant isolation verified
+
+Created controlled shop B through its own authenticated UI. With actual separate browser sessions: B queried A's shop, products and orders and received zero rows; foreign get_shop_access and save_product calls returned ownership denial. Signing A's existing private logo file was denied. A queried B with zero rows and foreign RPC/write denial as well. B has no file, so reverse file signing was not tested. Both sessions retained their own displayed shop identities. B logout cleared rendered shop data; refresh/route guard checked separately. Screenshots retained in the Codex workspace outputs. No production change.

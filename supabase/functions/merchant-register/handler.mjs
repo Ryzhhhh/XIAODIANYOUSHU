@@ -1,0 +1,44 @@
+import {normalizeUsername,usernameEmail,validateRegistrationPassword} from './identity.mjs';
+export const allowedOrigin=origin=>origin==='http://127.0.0.1:5174'||origin==='http://localhost:5174'||origin==='https://backend-supabase-dev.xiaodianyoushu.pages.dev'||/^https:\/\/[a-f0-9]{8}\.xiaodianyoushu\.pages\.dev$/.test(origin);
+async function readBody(request){
+  if(Number(request.headers.get('content-length'))>4096)throw Error('BODY');
+  const reader=request.body?.getReader();if(!reader)throw Error('BODY');let bytes=0,chunks=[];
+  for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>4096){await reader.cancel();throw Error('BODY');}chunks.push(value);}
+  const data=new Uint8Array(bytes);let offset=0;for(const c of chunks){data.set(c,offset);offset+=c.length;}
+  return JSON.parse(new TextDecoder().decode(data));
+}
+export function registrationHandler({admin,ipSalt}){
+  return async request=>{
+    const origin=request.headers.get('origin')||'';
+    const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
+    if(allowedOrigin(origin))headers['Access-Control-Allow-Origin']=origin;
+    const reply=(status,code)=>new Response(JSON.stringify({ok:status===201,code}),{status,headers});
+    if(!allowedOrigin(origin))return reply(403,'ORIGIN');
+    if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type, apikey','Access-Control-Max-Age':'600'}});
+    if(request.method!=='POST')return reply(405,'METHOD');
+    if(!request.headers.get('content-type')?.startsWith('application/json'))return reply(415,'CONTENT_TYPE');
+    let username,password;
+    try{const body=await readBody(request);username=normalizeUsername(body.username);password=validateRegistrationPassword(body.password);if(body.acknowledgeNoRecovery!==true)return reply(400,'RECOVERY_ACK');}
+    catch(e){return reply(400,e.message==='USERNAME'?'USERNAME':e.message==='PASSWORD'?'PASSWORD':'INPUT');}
+    try{
+      // IP headers are a secondary throttle, not an authentication boundary. A
+      // global atomic quota also limits abuse if a forwarded header is spoofed.
+      const ip=(request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim().slice(0,128);
+      const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(ipSalt),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+      const hash=async value=>[...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+      const throttle=await admin.rpc('consume_username_registration_attempt',{p_ip_hash:await hash('ip:'+ip),p_username_hash:await hash('username:'+username)});
+      if(throttle.error||throttle.data!==true)return reply(throttle.error?503:429,throttle.error?'UNAVAILABLE':'RATE_LIMIT');
+      const {data,error}=await admin.auth.admin.createUser({email:await usernameEmail(username),password,email_confirm:true,
+        app_metadata:{account_type:'username',username,username_version:1},user_metadata:{display_name:username}});
+      password='';
+      if(error){
+        if(['email_exists','user_already_exists'].includes(error.code))return reply(409,'USERNAME_UNAVAILABLE');
+        if(error.code==='weak_password')return reply(400,'PASSWORD');
+        return reply(503,'UNAVAILABLE');
+      }
+      if(!data.user)return reply(503,'UNAVAILABLE');
+      return reply(201,'CREATED');
+    }catch{return reply(503,'UNAVAILABLE');}
+    finally{password='';}
+  };
+}

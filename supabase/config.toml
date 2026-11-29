@@ -1,0 +1,4 @@
+# Only this endpoint is intentionally callable before login. It exposes account
+# creation with server-enforced limits, not a generic admin interface.
+[functions.merchant-register]
+verify_jwt = false

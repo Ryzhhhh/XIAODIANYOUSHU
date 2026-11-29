@@ -16,7 +16,7 @@ for(const bad of ['sb_secret_never_browser','eyJhbGciOiJIUzI1NiJ9.fake.jwt','ser
   assert.throws(()=>validateConfig({...config,publishableKey:bad}));
 assert.throws(()=>validateConfig({...config,url:'https://untrusted.example'}));
 assert.throws(()=>validateConfig({...config,url:config.url+'/?token=123'}));
-assert.equal(friendlyError({code:'invalid_credentials'}),'邮箱或密码不正确，请重新输入。');
+assert.equal(friendlyError({code:'invalid_credentials'}),'用户名或密码不正确，请重新输入。');
 assert(!friendlyError({message:'private database detail'}).includes('database'));
 
 function fake(){

@@ -11,7 +11,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "test": "node scripts/check.mjs",
-    "preview": "node scripts/dev.mjs --built"
+    "preview": "node scripts/dev.mjs --built",
+    "build:registration": "node scripts/build-registration.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

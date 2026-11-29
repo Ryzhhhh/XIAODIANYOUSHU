@@ -21,3 +21,6 @@ project.private.config.json
 # Generated browser SDK and public connection configuration
 apps/merchant/public/vendor/
 apps/merchant/public/cloud-config.js
+
+# Generated server-only function source
+.generated/

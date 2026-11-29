@@ -1,3 +1,4 @@
+import {normalizeUsername,usernameEmail,validateRegistrationPassword} from '../../supabase/functions/merchant-register/identity.mjs';
 import {createClient} from '@supabase/supabase-js';
 
 // Only a publishable key belongs in a browser. Never accept service_role/secret keys.
@@ -11,7 +12,12 @@ export function validateConfig(config={}) {
 
 export function friendlyError(error) {
   const code=error?.code, status=error?.status;
-  if(code==='invalid_credentials')return '邮箱或密码不正确，请重新输入。';
+  if(code==='invalid_credentials')return '用户名或密码不正确，请重新输入。';
+  if(code==='USERNAME')return '用户名需为 3–24 位字母、数字、下划线或汉字，不能使用保留名称。';
+  if(code==='PASSWORD')return '密码需为 10–72 位英文字母、数字或符号，并同时包含字母和数字。';
+  if(code==='USERNAME_UNAVAILABLE')return '该用户名无法注册；如果你已经注册过，请直接登录。';
+  if(code==='RATE_LIMIT')return '注册请求较多，请稍后再试。';
+  if(code==='REGISTRATION_UNAVAILABLE')return '注册服务暂不可用，请稍后重试。';
   if(code==='email_not_confirmed')return '此账号还未完成邮箱确认，请联系测试管理员。';
   if(code==='over_request_rate_limit'||status===429)return '操作过于频繁，请稍后重试。';
   if(code==='session_not_found'||code==='refresh_token_not_found'||status===401)return '登录已失效，请重新登录。';
@@ -103,7 +109,7 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
     ]);
     const access=shop?result(await db.rpc('get_shop_access',{p_shop_id:shop.id})):null;
     if(ticket!==generation)fail('SESSION_CHANGED');
-    return {user:{id:u.id,email:u.email,emailConfirmed:!!u.email_confirmed_at},shop,profile,access};
+    return {user:{id:u.id,email:u.app_metadata?.account_type==='username'?'':u.email,username:u.app_metadata?.username||'',accountType:u.app_metadata?.account_type||'email',emailConfirmed:u.app_metadata?.account_type!=='username'&&!!u.email_confirmed_at},shop,profile,access};
   }
   async function update(table,row,fields){
     const ticket=generation,u=await user();
@@ -158,8 +164,16 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
     return new Map(links.filter(l=>!l.error&&l.signedUrl).map(l=>[l.path,l.signedUrl]));
   }
   return {
-    async signIn(email,password){
-      result(await db.auth.signInWithPassword({email:email.trim(),password}));
+    async register(username,password,acknowledgeNoRecovery){
+      let normalized;try{normalized=normalizeUsername(username);validateRegistrationPassword(password);}catch(e){throw {code:e.message};}
+      if(acknowledgeNoRecovery!==true)throw {code:'22023',message:'请确认你已了解暂不支持密码找回。'};
+      const response=await fetch(safe.url+'/functions/v1/merchant-register',{method:'POST',headers:{'content-type':'application/json',apikey:safe.publishableKey},body:JSON.stringify({username:normalized,password,acknowledgeNoRecovery}),signal:AbortSignal.timeout(25000)});
+      const data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)throw {code:['USERNAME','PASSWORD','USERNAME_UNAVAILABLE','RATE_LIMIT'].includes(data.code)?data.code:'REGISTRATION_UNAVAILABLE'};
+      return {username:normalized};
+    },
+    async signIn(account,password){
+      let email;try{email=account.includes('@')?account.trim():await usernameEmail(account);}catch{throw {code:'invalid_credentials'};}
+      result(await db.auth.signInWithPassword({email,password}));
       return workspace();
     },
     async restore(){

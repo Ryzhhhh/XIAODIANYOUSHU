@@ -40,7 +40,10 @@
   }
 
   function loginView(){
-    root().innerHTML=`<div class="auth cloud-auth"><div class="authart">${brand()}<h1>生意心里有数，<br>日常多点从容。</h1><p>给每一位认真经营的人，<br>一个有条不紊的工作空间。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="login"><div class="eyebrow">WELCOME BACK</div><h1>登录商家后台</h1><p class="crumb">使用已开通的测试账号登录。</p><label class="field">邮箱<input name="email" type="email" required autocomplete="username" maxlength="254" placeholder="请输入账号邮箱" ${busy?'disabled':''}></label><label class="field">密码<input name="password" type="password" required autocomplete="current-password" placeholder="请输入密码" ${busy?'disabled':''}></label>${status()}${!service?`<p class="cloud-error" role="alert">${esc(initError||'尚未配置云端连接，请先完成项目配置。')}</p>`:''}<button class="btn primary" ${busy||!service?'disabled':''}>${busy?'正在登录…':'登录'}</button><p class="cloud-auth-note">自助注册和邮件找回密码暂未开放。登录状态仅保留在当前浏览器标签页。</p><button class="btn text" type="button" onclick="go('landing')">返回产品首页</button><button class="btn text" type="button" onclick="location.href='?demo=1#dashboard'">查看本机示例</button></form></div>`;
+    root().innerHTML=`<div class="auth cloud-auth"><div class="authart">${brand()}<h1>生意心里有数，<br>日常多点从容。</h1><p>给每一位认真经营的人，<br>一个有条不紊的工作空间。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="login"><div class="eyebrow">WELCOME BACK</div><h1>登录商家后台</h1><p class="crumb">欢迎回来，继续照顾你的小店。</p><label class="field">用户名<input name="email" type="text" required autocomplete="username" maxlength="254" placeholder="输入用户名，原邮箱账号也可登录" ${busy?'disabled':''}></label><label class="field">密码<input name="password" type="password" required autocomplete="current-password" placeholder="请输入密码" ${busy?'disabled':''}></label>${status()}${!service?`<p class="cloud-error" role="alert">${esc(initError||'尚未配置云端连接，请先完成项目配置。')}</p>`:''}<button class="btn primary" ${busy||!service?'disabled':''}>${busy?'正在登录…':'登录'}</button><p class="cloud-auth-note">暂不提供密码找回，请妥善保存登录信息。</p><button class="btn" type="button" onclick="go('cloud-register')">首次使用，注册账号</button><button class="btn text" type="button" onclick="go('landing')">返回产品首页</button><button class="btn text" type="button" onclick="location.href='?demo=1#dashboard'">查看本机示例</button></form></div>`;
+  }
+  function registerView(){
+    root().innerHTML='<div class="auth cloud-auth"><div class="authart">'+brand()+'<h1>把热爱做成小店，<br>把日常安排妥当。</h1><p>从第一笔订单开始，<br>给认真经营的你，多一点从容。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="register"><div class="eyebrow">START YOUR LITTLE SHOP</div><h1>创建你的小店账号</h1><p class="crumb">设置用户名和密码，下一步建立店铺。</p><label class="field">用户名<input name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" placeholder="3–24 位字母、数字、下划线或汉字"><small>英文字母不区分大小写，注册后暂不能修改用户名。</small></label><label class="field">密码<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="10–72 位字母、数字或符号，须含字母和数字"></label><label class="checkline cloud-register-ack"><input name="ack" type="checkbox" required><span>我已了解暂不提供密码找回，会妥善保存用户名和密码。</span></label>'+status()+'<button class="btn primary" '+(busy||!service?'disabled':'')+'>'+(busy?'正在创建…':'注册账号')+'</button><button class="btn" type="button" onclick="go(\'cloud-login\')">已有账号，返回登录</button><button class="btn text" type="button" onclick="go(\'landing\')">返回产品首页</button></form></div>';
   }
   function field(label,name,value='',{required=false,max=80,type='text',full=false}={}){
     return `<label class="field ${full?'full':''}">${label}<input name="${name}" type="${type}" maxlength="${max}" ${required?'required':''} value="${esc(value)}"></label>`;
@@ -53,7 +56,7 @@
       field('经营类型（选填）','industry',shop.industry,{max:40,full:true});
   }
   function setupView(){
-    root().innerHTML=`<main class="setup cloud-setup">${uiBrand()}<h1>先认识一下你的小店</h1><p class="cloud-intro">填写店铺资料，建立属于你的工作空间。</p><section class="card"><form class="cardbody" data-cloud-form="create"><div class="formgrid">${shopFields({contact_name:workspace.profile?.display_name||''},true)}</div>${status()}<div class="actions"><button class="btn primary">创建店铺</button>${exitButton()}</div><p class="cloud-auth-note">创建后开始 5 天 Plus 试用，到期不自动续费。</p></form></section></main>`;
+    root().innerHTML=`<main class="setup cloud-setup">${uiBrand()}<h1>先认识一下你的小店</h1><p class="cloud-intro">填写店铺资料，建立属于你的工作空间。</p><section class="card"><form class="cardbody" data-cloud-form="create"><div class="formgrid">${shopFields({contact_name:workspace.profile?.display_name||workspace.user?.username||''},true)}</div>${status()}<div class="actions"><button class="btn primary">创建店铺</button>${exitButton()}</div><p class="cloud-auth-note">创建后开始 5 天 Plus 试用，到期不自动续费。</p></form></section></main>`;
   }
   const cloudDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const cloudMoney=n=>'¥'+(Number(n||0)/100).toFixed(2);
@@ -104,10 +107,10 @@
   function refreshStatus(){const el=root().querySelector('.cloud-error');if(el)el.textContent=error;const ok=root().querySelector('.cloud-status');if(ok)ok.textContent=message;}
   render=function(){
     if(config.mode==='cloud'){
-      const routes={dashboard:'cloud-workspace',orders:'cloud-orders',products:'cloud-products',production:'cloud-production',materials:'cloud-materials',delivery:'cloud-delivery',settings:'cloud-settings',profile:'cloud-profile',pricing:'cloud-pricing',login:'cloud-login',setup:'cloud-workspace',start:'cloud-login',trial:'cloud-workspace'};
+      const routes={dashboard:'cloud-workspace',orders:'cloud-orders',products:'cloud-products',production:'cloud-production',materials:'cloud-materials',delivery:'cloud-delivery',settings:'cloud-settings',profile:'cloud-profile',pricing:'cloud-pricing',login:'cloud-login',setup:'cloud-workspace',start:'cloud-register',trial:'cloud-workspace'};
       if(routes[page]){page=routes[page];location.hash=page;}
     }
-    if(workspace&&page==='cloud-login'){page='cloud-workspace';location.hash=page;}
+    if(workspace&&['cloud-login','cloud-register'].includes(page)){page='cloud-workspace';location.hash=page;}
     if(!isCloud()){
       baseRender();
       if(page==='login')document.querySelector('.authform')?.insertAdjacentHTML('beforeend','<button type="button" class="btn" onclick="go(\'cloud-login\')">登录云端测试账号</button>');
@@ -115,7 +118,7 @@
     }
     document.body.dataset.page='cloud';
     if(!initialized){root().innerHTML='<main class="cloud-loading" role="status">正在检查登录状态…</main>';return;}
-    if(!workspace){loginView();return;}
+    if(!workspace){if(page==='cloud-register')registerView();else loginView();lockForms();return;}
     if(!workspace.shop){setupView();lockForms();return;}
     if(['cloud-products','cloud-orders','cloud-delivery'].includes(page)&&commerce)shell(commerce.view(page));
     else if(['cloud-production','cloud-materials'].includes(page)&&planning)shell(planning.view(page));
@@ -144,7 +147,13 @@
     const action=form.dataset.cloudForm,fields=Object.fromEntries(new FormData(form));
     busy=true;message='';error='';lockForms();refreshStatus();
     try{
-      if(action==='login'){
+      if(action==='register'){
+        const password=fields.password;delete fields.password;form.elements.password.value='';
+        const registered=await service.register(fields.username,password,fields.ack==='on');
+        try{workspace=await service.signIn(registered.username,password);}
+        catch(e){page='cloud-login';location.hash=page;message='账号已创建，请使用刚设置的用户名和密码登录。';busy=false;render();return;}
+        page='cloud-workspace';location.hash=page;message='账号已创建，接下来填写店铺资料。';
+      }else if(action==='login'){
         const password=fields.password;delete fields.password;
         form.elements.password.value='';
         workspace=await service.signIn(fields.email,password);

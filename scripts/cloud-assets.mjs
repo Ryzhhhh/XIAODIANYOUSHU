@@ -11,7 +11,7 @@ export async function publicConfig(env=process.env){
   try{
     const content=await readFile(path.join(root,'.env.local'),'utf8');
     for(const line of content.split(/\r?\n/)){
-      const match=line.match(/^(PUBLIC_SUPABASE_URL|PUBLIC_SUPABASE_PUBLISHABLE_KEY|PUBLIC_MERCHANT_MODE)\s*=\s*(.*?)\s*$/);
+      const match=line.match(/^(PUBLIC_SUPABASE_URL|PUBLIC_SUPABASE_PUBLISHABLE_KEY|PUBLIC_MERCHANT_MODE|PUBLIC_MERCHANT_DIAGNOSTICS)\s*=\s*(.*?)\s*$/);
       if(match)values[match[1]]=match[2].replace(/^(['"])(.*)\1$/,'$2');
     }
   }catch(e){if(e.code!=='ENOENT')throw e;}
@@ -20,7 +20,8 @@ export async function publicConfig(env=process.env){
   const safe=validateConfig(config);
   const mode=env.PUBLIC_MERCHANT_MODE??values.PUBLIC_MERCHANT_MODE??(safe?'cloud':'demo');
   if(!['cloud','demo'].includes(mode))throw new Error('PUBLIC_MERCHANT_MODE must be cloud or demo');
-  return {...safe,mode};
+  const diagnostics=(env.PUBLIC_MERCHANT_DIAGNOSTICS??values.PUBLIC_MERCHANT_DIAGNOSTICS??'false')==='true';
+  return {...safe,mode,diagnostics};
 }
 export async function prepareCloudAssets(){
   const pub=path.join(root,'apps/merchant/public');

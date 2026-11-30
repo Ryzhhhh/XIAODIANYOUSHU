@@ -153,3 +153,11 @@ console.log('PASS: cloud config rejects privileged keys, tenant scoping, verifie
   const daily=queries.filter(q=>q.range);assert.equal(daily.length,2,'read all date pages without silently truncating');
   assert(daily.every(q=>q.filters.some(([k,v])=>k==='delivery_date'&&v==='2026-11-30')));
 }
+
+{
+  const f=fake();await f.service.reportError('shop-a','orders',{code:'40001',message:'secret customer password URL token'});
+  const args=f.calls.find(([n])=>n==='report_merchant_error')[1];
+  assert.deepEqual(args,{p_shop_id:'shop-a',p_area:'orders',p_code:'conflict'});
+  assert(!JSON.stringify(args).includes('secret'));
+  await f.service.backup();assert(f.calls.some(([n])=>n==='export_business_backup'));
+}

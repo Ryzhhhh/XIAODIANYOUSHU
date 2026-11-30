@@ -35,7 +35,12 @@
     if(busy||loading)return;
     const ticket=epoch;busy=true;message='';error='';lockForms();refreshStatus();
     try{await job();if(workspace?.shop&&dashboard){try{await loadDashboard();}catch{dashboard=null;message='操作已完成，首页概览暂未刷新，请重新读取。';}};if(!['cloud-production','cloud-materials'].includes(page))planning?.reset(true);}
-    catch(e){if(ticket===epoch)error=MerchantCloud.friendlyError(e);}
+    catch(e){if(ticket===epoch){
+      error=MerchantCloud.friendlyError(e);
+      // Never send exception text, customer fields, URLs, request bodies or credentials.
+      const shopId=workspace?.shop?.id,area=page.replace('cloud-','');
+      if(shopId)service.reportError?.(shopId,area,e).catch(()=>{});
+    }}
     finally{busy=false;if(isCloud())render();}
   }
 
@@ -133,7 +138,12 @@
     loading=true;clearData(true);const ticket=epoch;
     if(isCloud())root().innerHTML='<main class="cloud-loading" role="status">正在读取店铺资料…</main>';
     try{const data=await service.restore();if(ticket!==epoch)return;workspace=data;if(data?.shop)await Promise.all([commerce?.hydrate(data),files?.hydrate(data),loadDashboard()]);}
-    catch(e){if(ticket===epoch)error=MerchantCloud.friendlyError(e);}
+    catch(e){if(ticket===epoch){
+      error=MerchantCloud.friendlyError(e);
+      // Never send exception text, customer fields, URLs, request bodies or credentials.
+      const shopId=workspace?.shop?.id,area=page.replace('cloud-','');
+      if(shopId)service.reportError?.(shopId,area,e).catch(()=>{});
+    }}
     finally{loading=false;initialized=true;if(isCloud())render();}
   }
   root().addEventListener('submit',async event=>{

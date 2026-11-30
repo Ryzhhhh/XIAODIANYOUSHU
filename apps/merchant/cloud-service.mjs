@@ -247,13 +247,16 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
     }),
     backup:()=>checked(async()=>{
       const w=await workspace();if(!w.shop)fail('42501');
-      const tables={};
-      await Promise.all(['products','recipe_ingredients','product_components','orders','order_items','order_events','production_plans','production_adjustments','material_checks'].map(async table=>{
-        const sorts=table==='recipe_ingredients'?['product_id','position']:table==='product_components'?['gift_id','component_id']:
-          table==='production_adjustments'?['production_date','product_id']:table==='material_checks'?['production_date','kind','material_name']:['id'];
-        tables[table]=await allRows(table,w.shop.id,sorts);
-      }));
-      return {schema_version:1,exported_at:new Date().toISOString(),shop:w.shop,profile:w.profile,tables};
+      return result(await db.rpc('export_business_backup',{p_shop_id:w.shop.id}));
+    }),
+    reportError:(shopId,area,error)=>checked(async()=>{
+      const allowed=['orders','products','production','materials','files','settings','profile','workspace','pricing'];
+      if(!allowed.includes(area))area='workspace';
+      const c=String(error?.code||''),status=Number(error?.status||0);
+      const code=error?.name==='TimeoutError'?'timeout':/network|fetch|timeout/i.test(error?.message||'')?'network':
+        c==='40001'||c==='STALE_WRITE'?'conflict':c==='54000'?'quota':c==='42501'||status===403?'permission':
+        ['22023','23514','23505'].includes(c)?'validation':status>=500?'server':'unknown';
+      return result(await db.rpc('report_merchant_error',{p_shop_id:shopId,p_area:area,p_code:code}));
     }),
     changeStatus:(shopId,order,action,data={})=>mutate('change_order_status',shopId,{
       p_order_id:order.id,p_action:action,p_expected_version:order.version,p_data:data

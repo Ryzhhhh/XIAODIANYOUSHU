@@ -24,3 +24,6 @@ apps/merchant/public/cloud-config.js
 
 # Generated server-only function source
 .generated/
+
+# Private operator backups and recovery exports
+backups/

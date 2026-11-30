@@ -1,5 +1,5 @@
 import {normalizeUsername,usernameEmail,validateRegistrationPassword} from './identity.mjs';
-export const allowedOrigin=origin=>origin==='http://127.0.0.1:5174'||origin==='http://localhost:5174'||origin==='https://backend-supabase-dev.xiaodianyoushu.pages.dev'||/^https:\/\/[a-f0-9]{8}\.xiaodianyoushu\.pages\.dev$/.test(origin);
+export const allowedOrigin=(origin,productionOrigin='')=>origin===productionOrigin&&productionOrigin==='https://xiaodianyoushu.pages.dev'||origin==='http://127.0.0.1:5174'||origin==='http://localhost:5174'||origin==='https://backend-supabase-dev.xiaodianyoushu.pages.dev'||/^https:\/\/[a-f0-9]{8}\.xiaodianyoushu\.pages\.dev$/.test(origin);
 async function readBody(request){
   if(Number(request.headers.get('content-length'))>4096)throw Error('BODY');
   const reader=request.body?.getReader();if(!reader)throw Error('BODY');let bytes=0,chunks=[];
@@ -7,13 +7,13 @@ async function readBody(request){
   const data=new Uint8Array(bytes);let offset=0;for(const c of chunks){data.set(c,offset);offset+=c.length;}
   return JSON.parse(new TextDecoder().decode(data));
 }
-export function registrationHandler({admin,ipSalt}){
+export function registrationHandler({admin,ipSalt,productionOrigin=''}){
   return async request=>{
     const origin=request.headers.get('origin')||'';
     const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
-    if(allowedOrigin(origin))headers['Access-Control-Allow-Origin']=origin;
+    if(allowedOrigin(origin,productionOrigin))headers['Access-Control-Allow-Origin']=origin;
     const reply=(status,code)=>new Response(JSON.stringify({ok:status===201,code}),{status,headers});
-    if(!allowedOrigin(origin))return reply(403,'ORIGIN');
+    if(!allowedOrigin(origin,productionOrigin))return reply(403,'ORIGIN');
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type, apikey','Access-Control-Max-Age':'600'}});
     if(request.method!=='POST')return reply(405,'METHOD');
     if(!request.headers.get('content-type')?.startsWith('application/json'))return reply(415,'CONTENT_TYPE');

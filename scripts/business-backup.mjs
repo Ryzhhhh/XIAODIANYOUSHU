@@ -47,17 +47,17 @@ export function restoreSQL(backup,{verifyName='',commit=false}={}){
   let tag='$restore$';while(payload.includes(tag))tag='$restore_'+randomUUID().replaceAll('-','')+'$';
   const order=[...tables],deletion=[...order].reverse();
   const rowsFor=t=>`b->'tables'->${literal(t)}`;
-  let sql=`-- ADMIN ONLY. Business records only; existing Auth, shop/profile, subscription and original Storage files are not recreated.\n-- Default ends in ROLLBACK. Empty-shop restoration refuses to overwrite records.\nbegin;\nset local lock_timeout='5s';\nset local statement_timeout='60s';\ncreate temporary table xdys_restore_result(table_name text,row_count bigint) on commit drop;\ndo ${tag}\ndeclare b jsonb:=${payload}::jsonb; target public.shops%rowtype; n bigint; r jsonb;\nbegin\nselect * into strict target from public.shops where id=${s}::uuid for update;\nif target.owner_id<>${owner}::uuid then raise exception 'Restore owner mismatch'; end if;\n`;
+  let sql=`-- ADMIN ONLY. Business records only; existing Auth, shop/profile, subscription and original Storage files are not recreated.\n-- Default ends in ROLLBACK. Empty-shop restoration refuses to overwrite records.\nbegin;\nset local standard_conforming_strings=on;\nset local lock_timeout='5s';\nset local statement_timeout='60s';\ncreate temporary table xdys_restore_result(table_name text,row_count bigint) on commit drop;\ndo ${tag}\ndeclare b jsonb:=${payload}::jsonb; target public.shops%rowtype; n bigint; cols text; r jsonb;\nbegin\nselect * into strict target from public.shops where id=${s}::uuid for update;\nif target.owner_id<>${owner}::uuid then raise exception 'Restore owner mismatch'; end if;\n`;
   if(verifyName){
     sql+=`if target.name<>${literal(verifyName)} then raise exception 'Test shop name mismatch'; end if;\n`;
     for(const t of deletion)sql+=`delete from public.${t} where shop_id=${s}::uuid;\n`;
     if(backup.schema_version===2)sql+=`delete from private.mutation_requests where shop_id=${s}::uuid;\n`;
   }else{
     for(const t of order)sql+=`if exists(select 1 from public.${t} where shop_id=${s}::uuid) then raise exception 'Target business tables must be empty'; end if;\n`;
-    if(backup.schema_version===2)sql+=`if exists(select 1 from private.mutation_requests where shop_id=${s}::uuid) then raise exception 'Target receipts must be empty'; end if;\n`;
+    sql+=`if exists(select 1 from private.mutation_requests where shop_id=${s}::uuid) then raise exception 'Target receipts must be empty'; end if;\n`;
   }
   for(const t of order){
-    sql+=`insert into public.${t} select * from jsonb_populate_recordset(null::public.${t},${rowsFor(t)});\n`;
+    sql+=`select string_agg(quote_ident(attname),',' order by attnum) into cols from pg_attribute where attrelid='public.${t}'::regclass and attnum>0 and not attisdropped and attgenerated='';\nexecute format('insert into public.${t} (%s) select %s from jsonb_populate_recordset(null::public.${t},$1)',cols,cols) using ${rowsFor(t)};\n`;
     sql+=`select count(*) into n from public.${t} where shop_id=${s}::uuid;\nif n<>jsonb_array_length(${rowsFor(t)}) then raise exception 'Row count mismatch: ${t}'; end if;\n`;
     // Compare complete records, including timestamps, frozen cents and plan JSON.
     sql+=`if exists(select 1 from (select to_jsonb(x) as row from public.${t} x where shop_id=${s}::uuid except select value from jsonb_array_elements(${rowsFor(t)})) differences) then raise exception 'Restored value mismatch: ${t}'; end if;\ninsert into xdys_restore_result values('${t}',n);\n`;

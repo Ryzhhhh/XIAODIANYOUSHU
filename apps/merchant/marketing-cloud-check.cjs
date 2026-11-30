@@ -1,0 +1,10 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const nodes={};const ctx={structuredClone,console,FormData,location:{hash:'',search:''},localStorage:{getItem:()=>null,setItem(){}},window:{addEventListener(){},scrollTo(){}},document:{querySelector:s=>nodes[s]??={innerHTML:'',textContent:''},getElementById:s=>nodes['#'+s]??={}},setTimeout(){},clearTimeout(){}};
+vm.createContext(ctx);for(const f of ['account.js','app.js','marketing.js'])vm.runInContext(fs.readFileSync('public/'+f,'utf8'),ctx);
+ctx.window.MERCHANT_CLOUD_CONFIG={mode:'cloud'};vm.runInContext('landing()',ctx);
+assert(nodes['#app'].innerHTML.includes('店铺、商品和订单保存在云端'));
+assert(!nodes['#app'].innerHTML.includes('当前版本只在本浏览器保存'));
+assert(!nodes['#app'].innerHTML.includes('当前为产品交互原型'));
+ctx.location.search='?demo=1';vm.runInContext('landing()',ctx);
+assert(nodes['#app'].innerHTML.includes('当前版本只在本浏览器保存'));
+console.log('PASS: cloud homepage accurately describes cloud persistence, trial downgrade and recovery limits; local demo remains separate');

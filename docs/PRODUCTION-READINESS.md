@@ -1,34 +1,12 @@
 # 商家网页版上线准备
 
-## 当前范围
+## 当前状态（2026-11-30）
 
-当前项目仅保留官网与商家后台，面向作品集展示和商家手动录单流程。
-顾客网页版和微信小程序源码已移除，小程序仍作为 Pro 后续功能规划。
+官网与商家后台已连接 Supabase 开发项目，云端预览已部署；正式 main 仍是原版本，等待用户确认预览后发布。核心手动经营流程、真实双账号隔离、私有文件权限、业务备份恢复演练均已验证。小程序、在线支付、付费续订和邮件找回不在本轮范围。
 
-## 已有能力
+最新实测结果及限制见文末，日常检查、恢复命令、发布与回滚方式见 [OPERATIONS.md](OPERATIONS.md)。业务恢复工具不等于全项目灾难恢复：Auth、原始文件、订阅配置仍需独立保留。网络结果不明重试使用模拟传输失败测试，数据库幂等重放有实际 SQL 验证；尚未手动断开浏览器网络或确认系统打印对话框。
 
-- 官网、工作台、订单、商品与配方、制作计划、备料、包装交付、个人信息及套餐页面。
-- 配方展开、礼盒拆分、按批次计算原料和包装、制作计划快照与订单变化提醒。
-- 数据在当前浏览器保存，支持既有导入导出及本地备份。
-- VSCode 启动、代码检查、GitHub CI 和静态网页构建。
-
-## 正式经营前仍需实现
-
-- 真实身份认证、店铺创建及商家之间的数据隔离。
-- 云端数据库、跨设备保存、服务端金额及订单状态校验。
-- 重复请求防护、并发编辑处理、订单及配方历史快照。
-- 服务端套餐权限、订单额度、5 天试用及到期降级。
-- 数据备份恢复验证、错误监控、敏感信息保护和适用的上线手续。
-
-## 商家端验收标准
-
-- A 店不能访问 B 店数据，未登录用户不能访问店铺业务记录。
-- 换设备登录、重启服务后仍可查看已保存订单。
-- 重复提交不产生重复订单；修改或取消订单后制作与备料数量正确更新。
-- 试用和套餐到期符合规则，降级保留历史数据与既有订单交付能力。
-- 数据备份能够实际恢复。
-
-网站可访问和前端构建成功，仅说明网页部署完成，不代表以上服务端能力已经实现。
+下方保留早期分阶段接入记录，其中“下一步/尚未实现”描述的是当时状态；当前结论以上述状态及文末验收为准。
 
 ## Supabase 开发接入进度
 
@@ -228,3 +206,17 @@ The user registered and personally signed into the remote preview with a custom 
 A planned 27-row CSV browser test was not executed: the browser file chooser stalled before a file was selected, and the import submit button remained disabled. No bulk test orders were created. Prior single-order CSV import passed; >25-row live pagination remains unverified. Browser offline replay, native print-dialog acceptance and complete disaster recovery also remain unverified. JSON export does not provide automatic restoration of Auth accounts or original file bytes.
 
 The temporary remote tenant-diagnostics entry is disabled again in preview configuration after these checks. It remains available on localhost for controlled regression tests. The user-facing preview and current session remain available. Main and production are unchanged; this is a preview acceptance milestone, not a claim that all production-readiness work is complete.
+
+
+### 2026-11-30: remaining acceptance and recovery hardening
+
+- Parsed the actual 27-row UTF-8 CSV with the application's importer. Submitted the parsed bodies and exactly matching deterministic import request IDs to the live save_order RPC as the controlled shop owner through SQL Editor; each request was replayed twice. All stayed at 27 new rows, 2200 cents each, plus the existing order = 28. This verifies parser + server import/replay behavior, not native file-picker automation; prior single-file CSV upload was separately tested.
+- Actual remote UI: page 1 had 25 rows; page 2 had 3 with Next disabled. Filtering for the original customer reset to page 1 and returned one order. CSV export from the paged UI contained all 28 orders, including the original.
+- Reran merchant_write_api.sql: all 32 assertions passed, including expired trial downgrade, Free quotas, retained fulfillment, duplicate requests, integer amounts and optimistic versions. Fixtures rolled back. The existing network-result-unknown test retains the UUID/payload across service recreation and retries that same operation; it is a simulated transport failure, not a physical browser-network interruption.
+- Migration 007 is applied: owner-scoped transactional JSON v2 export includes mutation receipts; all business transactional writers serialize using the same shop lock. A private bounded error-report table accepts only fixed area/code enums and expires old entries on later reports; no exception text, customer content, request bodies or credentials are transmitted. All six database ACL/enum/limiter assertions passed and rolled back.
+- Actual UI conflict test: bumped the controlled product version while its old edit form remained open. Save returned the refresh-required message, product fields remained unchanged, and the private report contained only products / conflict (one report). Reload cleared the conflict and read the current record.
+- Downloaded actual JSON v2 with 28 orders, 28 items, 33 events, one product/recipe/plan/adjustment/check and 38 mutation receipts. The guarded recovery tool deleted/repopulated only that named test shop inside a ROLLBACK transaction; all nine business table record sets plus receipts matched the backup exactly. Generated amount columns are recomputed by PostgreSQL and then compared. Initial rehearsal found the generated-column insert restriction; the tool was fixed and the complete rehearsal passed.
+- Added validation for tenant ownership, references, cents, duplicate rows, SQL literal/dollar delimiters, empty-target-only committed recovery and rollback-only test rehearsals. Private backup output is excluded from Git. No Auth/Storage originals or subscription state are recreated by this business tool.
+- Cloud-mode homepage now describes actual cloud persistence and downgrade behavior; local-demo copy remains separate. Registration source has a production-origin opt-in, default off; the deployed registration function is not changed by the frontend build. A review-only Pages production candidate is generated under ignored .generated without altering active production configuration.
+
+Release gate: user review of final preview, then deliberate production connection/origin configuration and main deployment followed by live smoke checks. For a lowest-cost pilot, the prepared candidate reuses the current Supabase project, so preview/production would share one database with owner isolation; freeze experiments on that project once real merchants join, or choose a separate production project. Native print-dialog, physical browser-offline and full Auth/file disaster recovery remain explicitly outside the completed tests. Error reporting is diagnostic collection with manual review, not automatic alerting. No production or repository-visibility change has occurred.

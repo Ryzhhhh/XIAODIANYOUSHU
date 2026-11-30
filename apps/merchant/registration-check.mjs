@@ -25,3 +25,11 @@ allowed=false;assert.equal((await handle(request(input))).status,429);assert.equ
 allowed=true;adminError={code:'email_exists',status:422,message:'private admin diagnostic'};response=await handle(request(input));assert.equal(response.status,409);assert(!JSON.stringify(await response.json()).includes('diagnostic'));
 response=await handle(new Request('https://project.example',{method:'POST',headers:{origin:'http://127.0.0.1:5174','content-type':'application/json'},body:'x'.repeat(4097)}));assert.equal(response.status,400);
 console.log('PASS: username normalization, stable reserved identity, password rules, origin/body validation, server-only rate limit, safe registration errors');
+
+{
+ const prodOptions=()=>new Request('https://project.example',{method:'OPTIONS',headers:{origin:'https://xiaodianyoushu.pages.dev'}});
+ assert.equal((await handle(prodOptions())).status,403,'production registration remains closed until explicitly configured');
+ const release=registrationHandler({admin,ipSalt:'test-only',productionOrigin:'https://xiaodianyoushu.pages.dev'});
+ assert.equal((await release(prodOptions())).status,204);
+ assert.equal((await release(new Request('https://project.example',{method:'OPTIONS',headers:{origin:'https://xiaodianyoushu.pages.dev.evil.example'}}))).status,403);
+}

@@ -213,3 +213,18 @@ A tenant-scoped dashboard query paginates all delivery-day rows rather than sile
 ### Username registration preview
 
 Custom username/password registration is implemented in a server-only Edge Function with database limits; migration 006 is applied to the development project. The user approved exposing only this registration endpoint before login. Existing verified email accounts remain supported, global email confirmation remains enabled, and business RLS is unchanged. The 12 new registration database assertions and the original 13 foundation assertions passed and rolled back fixtures. Source, settings and verification limits are documented in USERNAME-AUTH.md. Actual registration/password entry and subsequent end-to-end acceptance still require the user. Main and production are not updated.
+
+
+### 2026-11-30: custom username account acceptance
+
+The user registered and personally signed into the remote preview with a custom username. No password or session token was read by the agent. The account created a new shop through the UI, then completed these checks with fictional business records:
+
+- One standard product, batch size 6, flour 300g/batch; catalog price changed from 18 to 22 yuan.
+- An order was confirmed, packed, recorded as paid 10 yuan, and delivered with an explicit unpaid-balance acknowledgement. Editing the delivered order required reopening it. Quantity 3 retained the original 18-yuan unit price: total 54 yuan, paid 10 yuan, stage reset to unpacked, with six history events.
+- A production v1 snapshot saved at quantity 6. After increasing live production to 12, flour changed from 300g to 600g, available 100g was retained, suggested replenishment became 500g, and readiness was invalidated. Packaging remained 3 bags, following sold quantity rather than production quantity.
+- Actual authenticated cross-shop reads returned zero rows in both directions between the new account and the original controlled shop. Foreign access/write RPCs were rejected. The new account could not sign the original shop's existing private logo file. Reverse file signing was not tested because the new shop has no uploaded file.
+- Downloaded business JSON contained only the new shop: one product, one order, one order item, six events, one plan, one adjustment and one material check. It retained 5400 total cents, 1000 paid cents, 1800 unit cents and quantity 3. No password, access-token, refresh-token or service-role-key fields were present.
+
+A planned 27-row CSV browser test was not executed: the browser file chooser stalled before a file was selected, and the import submit button remained disabled. No bulk test orders were created. Prior single-order CSV import passed; >25-row live pagination remains unverified. Browser offline replay, native print-dialog acceptance and complete disaster recovery also remain unverified. JSON export does not provide automatic restoration of Auth accounts or original file bytes.
+
+The temporary remote tenant-diagnostics entry is disabled again in preview configuration after these checks. It remains available on localhost for controlled regression tests. The user-facing preview and current session remain available. Main and production are unchanged; this is a preview acceptance milestone, not a claim that all production-readiness work is complete.

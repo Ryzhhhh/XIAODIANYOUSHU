@@ -10,6 +10,6 @@ run("orderStart='2026-11-28';orderEnd='2026-11-28';search='安女士'");assert.e
 run("search='';filter='pending'");assert.equal(run('visibleOrders().length'),0);
 console.log('PASS: all orders by default, inclusive and open date ranges, combined search/status');
 
-run("filter='all';search='';orderStart='';orderEnd=''");assert.equal(run('visibleOrders()[0].id'),'MX112708');run("state.orders.push({...structuredClone(seedOrders[0]),id:'new-order',createdAt:'2026-12-04T00:00:00Z'})");assert.equal(run('visibleOrders()[0].id'),'new-order');console.log('PASS: fixed newest-created order independent of delivery date');
+run("filter='all';search='';orderStart='';orderEnd=''");assert.equal(run('visibleOrders().map(o=>o.id).join(",")'),'MX112708,MX112707,MX112705,MX112704,MX112703,MX112702,MX112701,MX112706');run("state.orders.push({...structuredClone(seedOrders[0]),id:'new-order',createdAt:'2026-12-04T00:00:00Z'})");assert.equal(run('visibleOrders()[0].id'),'MX112708');console.log('PASS: delivery date then delivery time descending, independent of creation time');
 
 assert(!run('ordersPage()').includes('订单排序'),'manual sort control removed');

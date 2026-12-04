@@ -9,6 +9,9 @@ const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken
   global:{fetch:(url,init={})=>fetch(url,{...init,signal:AbortSignal.timeout(15000)})}});
 const productionOrigin=Deno.env.get('MERCHANT_PRODUCTION_ORIGIN')||'';
 if(productionOrigin&&productionOrigin!=='https://xiaodianyoushu.pages.dev')throw new Error('Unsupported production origin');
-Deno.serve(registrationHandler({admin,ipSalt:secret,productionOrigin}));
+const anon=Deno.env.get('SUPABASE_ANON_KEY');
+if(!anon)throw new Error('Public auth configuration unavailable');
+const authClient=()=>createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(url,init={})=>fetch(url,{...init,signal:AbortSignal.timeout(15000)})}});
+Deno.serve(registrationHandler({admin,authClient,ipSalt:secret,productionOrigin}));
 
 export {};

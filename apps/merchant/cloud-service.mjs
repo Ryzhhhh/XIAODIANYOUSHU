@@ -1,4 +1,4 @@
-import {normalizeUsername,usernameEmail,validateRegistrationPassword} from '../../supabase/functions/merchant-register/identity.mjs';
+import {normalizeUsername,usernameEmail,validateRegistrationPassword,normalizeRegistrationEmail} from '../../supabase/functions/merchant-register/identity.mjs';
 import {createClient} from '@supabase/supabase-js';
 
 // Only a publishable key belongs in a browser. Never accept service_role/secret keys.
@@ -18,7 +18,11 @@ export function friendlyError(error) {
   if(code==='USERNAME_UNAVAILABLE')return '该用户名无法注册；如果你已经注册过，请直接登录。';
   if(code==='RATE_LIMIT')return '注册请求较多，请稍后再试。';
   if(code==='REGISTRATION_UNAVAILABLE')return '注册服务暂不可用，请稍后重试。';
-  if(code==='email_not_confirmed')return '此账号还未完成邮箱确认，请联系测试管理员。';
+  if(code==='email_not_confirmed'||code==='EMAIL_UNCONFIRMED')return '请先验证注册邮箱，可在邮箱验证页面重新发送验证码。';
+  if(code==='EMAIL')return '请输入有效的邮箱地址。';
+  if(code==='ACCOUNT_UNAVAILABLE')return '用户名或邮箱无法注册；如已注册，请登录或重新发送验证邮件。';
+  if(code==='INVALID_CREDENTIALS')return '用户名或密码不正确，请重新输入。';
+  if(code==='otp_expired'||code==='OTP')return '验证码无效或已过期，请检查后重试，或重新发送。';
   if(code==='over_request_rate_limit'||status===429)return '操作过于频繁，请稍后重试。';
   if(code==='session_not_found'||code==='refresh_token_not_found'||status===401)return '登录已失效，请重新登录。';
   if(code==='STALE_WRITE'||code==='40001')return '资料已在其他页面更新，请重新读取后再保存。';
@@ -164,16 +168,31 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
     return new Map(links.filter(l=>!l.error&&l.signedUrl).map(l=>[l.path,l.signedUrl]));
   }
   return {
-    async register(username,password,acknowledgeNoRecovery){
-      let normalized;try{normalized=normalizeUsername(username);validateRegistrationPassword(password);}catch(e){throw {code:e.message};}
-      if(acknowledgeNoRecovery!==true)throw {code:'22023',message:'请确认你已了解暂不支持密码找回。'};
-      const response=await fetch(safe.url+'/functions/v1/merchant-register',{method:'POST',headers:{'content-type':'application/json',apikey:safe.publishableKey},body:JSON.stringify({username:normalized,password,acknowledgeNoRecovery}),signal:AbortSignal.timeout(25000)});
-      const data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)throw {code:['USERNAME','PASSWORD','USERNAME_UNAVAILABLE','RATE_LIMIT'].includes(data.code)?data.code:'REGISTRATION_UNAVAILABLE'};
-      return {username:normalized};
+    async register(username,password,email){
+      let normalized;try{normalized=normalizeUsername(username);validateRegistrationPassword(password);email=normalizeRegistrationEmail(email);}catch(e){throw {code:e.message};}
+      const response=await fetch(safe.url+'/functions/v1/merchant-register',{method:'POST',headers:{'content-type':'application/json',apikey:safe.publishableKey},body:JSON.stringify({username:normalized,password,email}),signal:AbortSignal.timeout(25000)});
+      const data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)throw {code:['USERNAME','PASSWORD','EMAIL','ACCOUNT_UNAVAILABLE','RATE_LIMIT'].includes(data.code)?data.code:'REGISTRATION_UNAVAILABLE'};
+      return {username:normalized,email,delivered:data.delivered===true};
+    },
+    async resendVerification(email){
+      try{email=normalizeRegistrationEmail(email);}catch{throw {code:'EMAIL'};}
+      result(await db.auth.resend({type:'signup',email}));
+    },
+    async verifyEmail(email,token){
+      try{email=normalizeRegistrationEmail(email);}catch{throw {code:'EMAIL'};}
+      if(!/^\d{6,10}$/.test(String(token).trim()))throw {code:'OTP'};
+      result(await db.auth.verifyOtp({type:'signup',email,token:String(token).trim()}));
+      return workspace();
     },
     async signIn(account,password){
-      let email;try{email=account.includes('@')?account.trim():await usernameEmail(account);}catch{throw {code:'invalid_credentials'};}
-      result(await db.auth.signInWithPassword({email,password}));
+      if(account.includes('@'))result(await db.auth.signInWithPassword({email:account.trim(),password}));
+      else{
+        let username;try{username=normalizeUsername(account);}catch{throw {code:'invalid_credentials'};}
+        const response=await fetch(safe.url+'/functions/v1/merchant-register',{method:'POST',headers:{'content-type':'application/json',apikey:safe.publishableKey},body:JSON.stringify({action:'login',username,password}),signal:AbortSignal.timeout(25000)});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||!data.session)throw {code:['EMAIL_UNCONFIRMED','RATE_LIMIT'].includes(data.code)?data.code:'invalid_credentials'};
+        result(await db.auth.setSession(data.session));
+      }
       return workspace();
     },
     async restore(){

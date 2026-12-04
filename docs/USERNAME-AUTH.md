@@ -36,3 +36,13 @@ Official references:
 - https://supabase.com/docs/guides/functions/auth
 - https://supabase.com/docs/guides/auth/password-security
 - https://github.com/supabase/auth/blob/master/internal/api/password.go
+
+## Email verification iteration (2026-12-04, preview only)
+
+New registrations require username, real email and password. The server creates an **unconfirmed** Supabase Auth user and sends the native signup OTP through custom Resend SMTP. The browser calls `verifyOtp(type: signup)`; creating a shop remains denied until Auth confirms the real address. Delivery failures leave an unconfirmed account and offer resend. OTP expiry/replay and SMTP sending limits remain enforced by Supabase. No password or OTP is stored in business tables or logs. Existing username-only pilot accounts keep their identity, shop and reserved internal alias.
+
+A private, RLS-protected username registry uses an Auth trigger to claim usernames atomically, including existing accounts. Only service_role can resolve a username to its current Auth email. Username password login goes through the public registration endpoint's isolated login quota and a fresh non-admin Auth client per request; only the resulting session is returned. Email login remains native. Registration origins continue to exclude production. The cloud preview, function deployment, SMTP delivery and rollback-only database assertions must pass before release approval; the main branch is not promoted by this iteration.
+
+The Resend key is limited to sending for `xiaodianyoushu.com` and saved only as the Supabase encrypted SMTP password. It is absent from tracked files, build output and browser code. Sender: `小店有数 <noreply@xiaodianyoushu.com>`. Domain sending region: Tokyo. SMTP `smtp.resend.com:465`, TLS; username `resend`. Email verification does not implement password recovery yet.
+
+Migration 008 was applied to `xiaodianyoushu-dev`. All 8 transactional email-verification database assertions passed (private registry ACL, lookup and login-limiter ACL, duplicate-name rollback, unconfirmed shop denial, confirmed shop creation, tenant isolation and server-only lookup); fixtures rolled back. All existing Node checks and the Pages build passed. Real delivery/OTP expiry/replay and user-driven registration acceptance remain pending.

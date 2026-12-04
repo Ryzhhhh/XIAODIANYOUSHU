@@ -4,7 +4,7 @@
   const baseRender=render, config=window.MERCHANT_CLOUD_CONFIG||{};
   let service=null, workspace=null, commerce=null, planning=null, files=null, qa=null, initialized=false, busy=false, loading=false, message='',error='';
   let epoch=0, activeUser=null, initError='';
-  let dashboard=null;
+  let dashboard=null,verificationEmail='',resendAvailableAt=0;
   const root=()=>document.getElementById('app');
   const isCloud=()=>page.startsWith('cloud-');
   const brand=()=>typeof mLogo==='function'?mLogo():uiBrand();
@@ -45,10 +45,13 @@
   }
 
   function loginView(){
-    root().innerHTML=`<div class="auth cloud-auth"><div class="authart">${brand()}<h1>生意心里有数，<br>日常多点从容。</h1><p>给每一位认真经营的人，<br>一个有条不紊的工作空间。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="login"><div class="eyebrow">WELCOME BACK</div><h1>登录商家后台</h1><p class="crumb">欢迎回来，继续照顾你的小店。</p><label class="field">用户名<input name="email" type="text" required autocomplete="username" maxlength="254" placeholder="输入用户名，原邮箱账号也可登录" ${busy?'disabled':''}></label><label class="field">密码<input name="password" type="password" required autocomplete="current-password" placeholder="请输入密码" ${busy?'disabled':''}></label>${status()}${!service?`<p class="cloud-error" role="alert">${esc(initError||'尚未配置云端连接，请先完成项目配置。')}</p>`:''}<button class="btn primary" ${busy||!service?'disabled':''}>${busy?'正在登录…':'登录'}</button><p class="cloud-auth-note">暂不提供密码找回，请妥善保存登录信息。</p><button class="btn" type="button" onclick="go('cloud-register')">首次使用，注册账号</button><button class="btn text" type="button" onclick="go('landing')">返回产品首页</button><button class="btn text" type="button" onclick="location.href='?demo=1#dashboard'">查看本机示例</button></form></div>`;
+    root().innerHTML=`<div class="auth cloud-auth"><div class="authart">${brand()}<h1>生意心里有数，<br>日常多点从容。</h1><p>给每一位认真经营的人，<br>一个有条不紊的工作空间。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="login"><div class="eyebrow">WELCOME BACK</div><h1>登录商家后台</h1><p class="crumb">欢迎回来，继续照顾你的小店。</p><label class="field">用户名<input name="email" type="text" required autocomplete="username" maxlength="254" placeholder="输入用户名，原邮箱账号也可登录" ${busy?'disabled':''}></label><label class="field">密码<input name="password" type="password" required autocomplete="current-password" placeholder="请输入密码" ${busy?'disabled':''}></label>${status()}${!service?`<p class="cloud-error" role="alert">${esc(initError||'尚未配置云端连接，请先完成项目配置。')}</p>`:''}<button class="btn primary" ${busy||!service?'disabled':''}>${busy?'正在登录…':'登录'}</button><p class="cloud-auth-note">请妥善保存登录信息，密码找回将在后续开放。</p><button class="btn" type="button" onclick="go('cloud-register')">首次使用，注册账号</button><button class="btn text" type="button" onclick="go('cloud-verify')">验证注册邮箱 / 重新发送</button><button class="btn text" type="button" onclick="go('landing')">返回产品首页</button><button class="btn text" type="button" onclick="location.href='?demo=1#dashboard'">查看本机示例</button></form></div>`;
+  }
+  function verificationView(){
+    root().innerHTML=`<div class="auth cloud-auth"><div class="authart">${brand()}<h1>确认邮箱，<br>安心开始经营。</h1><p>验证码仅用于确认邮箱归属，<br>请勿转发给他人。</p></div><form class="authform" data-cloud-form="verify"><div class="eyebrow">VERIFY YOUR EMAIL</div><h1>验证你的邮箱</h1><p class="crumb">输入邮件中的验证码。未验证前无法进入云端工作台。</p><label class="field">注册邮箱<input name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(verificationEmail)}"></label><label class="field">验证码<input name="token" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="输入邮件中的数字验证码"></label>${status()}<button class="btn primary">验证并继续</button><button class="btn" name="intent" value="resend" ${Date.now()<resendAvailableAt?'disabled':''}>重新发送验证码</button><p class="cloud-auth-note">请同时检查垃圾邮件。重发后请使用最新验证码；每次发送至少间隔 60 秒。</p><button class="btn text" type="button" onclick="go('cloud-login')">返回登录</button></form></div>`;
   }
   function registerView(){
-    root().innerHTML='<div class="auth cloud-auth"><div class="authart">'+brand()+'<h1>把热爱做成小店，<br>把日常安排妥当。</h1><p>从第一笔订单开始，<br>给认真经营的你，多一点从容。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="register"><div class="eyebrow">START YOUR LITTLE SHOP</div><h1>创建你的小店账号</h1><p class="crumb">设置用户名和密码，下一步建立店铺。</p><label class="field">用户名<input name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" placeholder="3–24 位字母、数字、下划线或汉字"><small>英文字母不区分大小写，注册后暂不能修改用户名。</small></label><label class="field">密码<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="10–72 位字母、数字或符号，须含字母和数字"></label><label class="checkline cloud-register-ack"><input name="ack" type="checkbox" required><span>我已了解暂不提供密码找回，会妥善保存用户名和密码。</span></label>'+status()+'<button class="btn primary" '+(busy||!service?'disabled':'')+'>'+(busy?'正在创建…':'注册账号')+'</button><button class="btn" type="button" onclick="go(\'cloud-login\')">已有账号，返回登录</button><button class="btn text" type="button" onclick="go(\'landing\')">返回产品首页</button></form></div>';
+    root().innerHTML='<div class="auth cloud-auth"><div class="authart">'+brand()+'<h1>把热爱做成小店，<br>把日常安排妥当。</h1><p>从第一笔订单开始，<br>给认真经营的你，多一点从容。</p><img class="dashboard-art" src="assets/brand/dashboard-art.png" alt="花束、面包与咖啡"></div><form class="authform" data-cloud-form="register"><div class="eyebrow">START YOUR LITTLE SHOP</div><h1>创建你的小店账号</h1><p class="crumb">设置用户名、邮箱和密码，验证邮箱后建立店铺。</p><label class="field">用户名<input name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" placeholder="3–24 位字母、数字、下划线或汉字"><small>英文字母不区分大小写，注册后暂不能修改用户名。</small></label><label class="field">邮箱<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="用于接收注册验证码"></label><label class="field">密码<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="10–72 位字母、数字或符号，须含字母和数字"></label><p class="cloud-auth-note">邮箱用于账号验证。请使用你可以正常收信的邮箱。</p>'+status()+'<button class="btn primary" '+(busy||!service?'disabled':'')+'>'+(busy?'正在创建…':'注册账号')+'</button><button class="btn" type="button" onclick="go(\'cloud-login\')">已有账号，返回登录</button><button class="btn text" type="button" onclick="go(\'landing\')">返回产品首页</button></form></div>';
   }
   function field(label,name,value='',{required=false,max=80,type='text',full=false}={}){
     return `<label class="field ${full?'full':''}">${label}<input name="${name}" type="${type}" maxlength="${max}" ${required?'required':''} value="${esc(value)}"></label>`;
@@ -115,7 +118,7 @@
       const routes={dashboard:'cloud-workspace',orders:'cloud-orders',products:'cloud-products',production:'cloud-production',materials:'cloud-materials',delivery:'cloud-delivery',settings:'cloud-settings',profile:'cloud-profile',pricing:'cloud-pricing',login:'cloud-login',setup:'cloud-workspace',start:'cloud-register',trial:'cloud-workspace'};
       if(routes[page]){page=routes[page];location.hash=page;}
     }
-    if(workspace&&['cloud-login','cloud-register'].includes(page)){page='cloud-workspace';location.hash=page;}
+    if(workspace&&['cloud-login','cloud-register','cloud-verify'].includes(page)){page='cloud-workspace';location.hash=page;}
     if(!isCloud()){
       baseRender();
       if(page==='login')document.querySelector('.authform')?.insertAdjacentHTML('beforeend','<button type="button" class="btn" onclick="go(\'cloud-login\')">登录云端测试账号</button>');
@@ -123,7 +126,7 @@
     }
     document.body.dataset.page='cloud';
     if(!initialized){root().innerHTML='<main class="cloud-loading" role="status">正在检查登录状态…</main>';return;}
-    if(!workspace){if(page==='cloud-register')registerView();else loginView();lockForms();return;}
+    if(!workspace){if(page==='cloud-register')registerView();else if(page==='cloud-verify')verificationView();else loginView();lockForms();return;}
     if(!workspace.shop){setupView();lockForms();return;}
     if(['cloud-products','cloud-orders','cloud-delivery'].includes(page)&&commerce)shell(commerce.view(page));
     else if(['cloud-production','cloud-materials'].includes(page)&&planning)shell(planning.view(page));
@@ -159,10 +162,21 @@
     try{
       if(action==='register'){
         const password=fields.password;delete fields.password;form.elements.password.value='';
-        const registered=await service.register(fields.username,password,fields.ack==='on');
-        try{workspace=await service.signIn(registered.username,password);}
-        catch(e){page='cloud-login';location.hash=page;message='账号已创建，请使用刚设置的用户名和密码登录。';busy=false;render();return;}
-        page='cloud-workspace';location.hash=page;message='账号已创建，接下来填写店铺资料。';
+        const registered=await service.register(fields.username,password,fields.email);
+        verificationEmail=registered.email;resendAvailableAt=registered.delivered?Date.now()+60000:0;
+        page='cloud-verify';location.hash=page;
+        message=registered.delivered?'验证码已发送，请检查邮箱并完成验证。':'账号已创建，验证邮件暂未发送成功，请在此重试。';
+      }else if(action==='verify'){
+        verificationEmail=String(fields.email||'').trim();
+        if(event.submitter?.value==='resend'){
+          if(Date.now()<resendAvailableAt)throw {code:'over_request_rate_limit'};
+          await service.resendVerification(verificationEmail);resendAvailableAt=Date.now()+60000;
+          message='如果该邮箱有待验证的注册账号，验证码会发送到邮箱，请使用最新验证码。';
+          setTimeout(()=>{if(page==='cloud-verify'&&!busy)render();},60000);
+        }else{
+          workspace=await service.verifyEmail(verificationEmail,fields.token);
+          verificationEmail='';page='cloud-workspace';location.hash=page;message='邮箱已验证，接下来填写店铺资料。';
+        }
       }else if(action==='login'){
         const password=fields.password;delete fields.password;
         form.elements.password.value='';

@@ -14,3 +14,10 @@ export function validateRegistrationPassword(value){
   if(typeof value!=='string'||value.length<10||value.length>72||!/^[\x20-\x7e]+$/.test(value)||!/[a-zA-Z]/.test(value)||!/[0-9]/.test(value))throw new Error('PASSWORD');
   return value;
 }
+
+export function normalizeRegistrationEmail(value){
+  if(typeof value!=='string')throw new Error('EMAIL');
+  const email=value.trim().toLowerCase();
+  if(email.length>254||!/^[-a-z0-9.!#$%&'*+/=?^_`{|}~]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/.test(email)||email.includes('..')||email.endsWith('.invalid'))throw new Error('EMAIL');
+  return email;
+}

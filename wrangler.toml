@@ -2,8 +2,14 @@ name = "xiaodianyoushu"
 pages_build_output_dir = "./build"
 compatibility_date = "2026-11-29"
 
-# Browser-safe development connection only. Never add privileged keys here.
-# Production has no Supabase vars until preview acceptance.
+# Browser-safe keys only. Production release approved after email verification acceptance.
+# Preview and production currently share this project; preserve tenant isolation.
+[vars]
+PUBLIC_SUPABASE_URL = "https://grupepluxtwukjsjuwiy.supabase.co"
+PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_siMfz9WPf2XJLJuV-eXbMw_0T7uPqOZ"
+PUBLIC_MERCHANT_MODE = "cloud"
+PUBLIC_MERCHANT_DIAGNOSTICS = "false"
+
 [env.preview.vars]
 PUBLIC_SUPABASE_URL = "https://grupepluxtwukjsjuwiy.supabase.co"
 PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_siMfz9WPf2XJLJuV-eXbMw_0T7uPqOZ"

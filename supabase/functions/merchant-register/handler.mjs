@@ -1,5 +1,5 @@
 import {normalizeUsername,usernameEmail,validateRegistrationPassword,normalizeRegistrationEmail} from './identity.mjs';
-export const allowedOrigin=(origin,productionOrigin='')=>origin===productionOrigin&&productionOrigin==='https://xiaodianyoushu.pages.dev'||origin==='http://127.0.0.1:5174'||origin==='http://localhost:5174'||origin==='https://backend-supabase-dev.xiaodianyoushu.pages.dev'||/^https:\/\/[a-f0-9]{8}\.xiaodianyoushu\.pages\.dev$/.test(origin);
+export const allowedOrigin=(origin,productionOrigin='')=>origin===productionOrigin&&['https://work.xiaodianyoushu.com','https://xiaodianyoushu.pages.dev'].includes(productionOrigin)||origin==='http://127.0.0.1:5174'||origin==='http://localhost:5174'||origin==='https://backend-supabase-dev.xiaodianyoushu.pages.dev'||/^https:\/\/[a-f0-9]{8}\.xiaodianyoushu\.pages\.dev$/.test(origin);
 async function readBody(request){
   if(Number(request.headers.get('content-length'))>4096)throw Error('BODY');
   const reader=request.body?.getReader();if(!reader)throw Error('BODY');let bytes=0,chunks=[];

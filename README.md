@@ -2,12 +2,12 @@
 
 官网与商家后台的网页项目。顾客网页版和微信小程序已从当前项目移除，小程序保留为 Pro 后续功能规划。
 
-**当前版本是可交互前端，订单和个人资料保存在各自浏览器中。没有真实身份验证、支付或会员权限校验。部署前端不等于已经可以接收真实订单。** 正式使用前请完成 [上线准备](docs/PRODUCTION-READINESS.md)。
+**当前商家后台已接入 Supabase 云端账号与店铺数据，支持用户名登录、真实邮箱注册验证和店铺权限隔离。** 支付与密码找回尚未提供；当前面向小范围商家试用。预览与正式环境暂共用 Supabase 项目，数据按商家权限隔离。更多上线事项见 [上线准备](docs/PRODUCTION-READINESS.md)。
 
 ## 在线访问
 
-- [官网](https://xiaodianyoushu.pages.dev/)
-- [商家后台版本](https://xiaodianyoushu.pages.dev/#dashboard)
+- [官网](https://xiaodianyoushu.com/)
+- [商家后台版本](https://work.xiaodianyoushu.com/)
 
 Cloudflare Pages 已连接此仓库的 `main` 分支。修改后提交并推送，平台会自动检查、构建并更新以上网址。
 

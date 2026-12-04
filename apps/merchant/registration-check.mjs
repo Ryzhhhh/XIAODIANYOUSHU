@@ -36,3 +36,8 @@ assert.equal((await handle(options('https://work.xiaodianyoushu.com'))).status,4
 const release=registrationHandler({admin,authClient,ipSalt:'test-only',productionOrigin:'https://xiaodianyoushu.pages.dev'});
 assert.equal((await release(options('https://xiaodianyoushu.pages.dev'))).status,204);
 console.log('PASS: required real email, unconfirmed provisioning, SMTP delivery retry, safe errors, username login privacy, isolated login limits, legacy alias and preview-only origins');
+
+const workRelease=registrationHandler({admin,authClient,ipSalt:'test-only',productionOrigin:'https://work.xiaodianyoushu.com'});
+assert.equal((await workRelease(options('https://work.xiaodianyoushu.com'))).status,204);
+assert.equal((await workRelease(options('https://work.xiaodianyoushu.com.evil.example'))).status,403);
+assert.equal((await workRelease(options('https://xiaodianyoushu.com'))).status,403);

@@ -35,3 +35,20 @@ commerce.reset();await commerce.click({dataset:{commerce:'back-orders'}});
 assert(!commerce.view('cloud-orders').includes('旧商品名'),'tenant reset clears all order data');
 assert(draws>0);
 console.log('PASS: cloud order snapshots, decimal amounts, unpaid delivery display, XSS escaping, delivered-order acknowledgement, Free gift filtering and tenant reset');
+
+// Exercise the submitted filters and the exact arguments sent to query/export.
+let queryArgs,exportArgs;
+api.orders=async(_shop,args)=>{queryArgs=args;return {rows:[oldOrder],count:1};};
+api.exportOrders=async(_shop,args)=>{exportArgs=args;return [];};
+context.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]||'';}};
+context.MerchantTransfer={csv:()=>'',download:()=>{}};
+await commerce.hydrate();assert.equal(queryArgs.startDate,'');assert.equal(queryArgs.endDate,'');
+const filterForm=values=>({dataset:{commerceForm:'filter'},values,querySelector:()=>null});
+await commerce.submit(filterForm({deliveryStart:'2026-12-01',deliveryEnd:'2026-12-04',search:'客户'}));
+assert.equal(queryArgs.startDate,'2026-12-01');assert.equal(queryArgs.endDate,'2026-12-04');assert.equal(queryArgs.offset,0);
+await commerce.click({dataset:{commerce:'export-orders'}});
+assert.deepEqual(JSON.parse(JSON.stringify(exportArgs)),{startDate:'2026-12-01',endDate:'2026-12-04',search:'客户'});
+await commerce.submit(filterForm({deliveryStart:'2026-12-05',deliveryEnd:'2026-12-01'}));
+assert.equal(queryArgs.startDate,'2026-12-01','reversed range must not change applied filters');
+await commerce.click({dataset:{commerce:'clear-filter'}});assert.equal(queryArgs.startDate,'');assert.equal(queryArgs.endDate,'');assert.equal(queryArgs.search,'');
+console.log('PASS: cloud range query, export consistency, reversed range rejected and clear restores all');

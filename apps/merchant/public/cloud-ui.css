@@ -21,3 +21,8 @@
 .cloud-profile-edit .cloud-file-panel{display:grid;grid-template-columns:88px 1fr;gap:10px 20px;align-items:center;margin-bottom:24px}.cloud-profile-edit .cloud-file-panel h3{grid-column:1/-1;margin:0}.cloud-profile-edit .cloud-file-preview{grid-row:2/4;width:88px;height:88px}.cloud-profile-edit .cloud-upload-label{justify-self:start}.cloud-profile-edit .cloud-file-panel small{grid-column:2}.cloud-shell .stat strong{display:flex;align-items:baseline;gap:4px}.cloud-shell .stat strong em{letter-spacing:0}
 
 .cloud-register-ack{align-items:flex-start;line-height:1.7;color:#666}.cloud-register-ack input{flex:none;margin-top:5px}.cloud-auth .authform [autocomplete="new-password"]{width:100%}
+
+/* Auth hierarchy: subtitle belongs to the heading, labels belong to their inputs. */
+.cloud-auth .authform h1{margin-bottom:0}.cloud-auth .authform>.crumb{margin:12px 0 24px}.cloud-auth .authform>.field{gap:4px;margin:0 0 18px}
+.order-date-range{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.order-date-range .field{gap:4px}.range-separator{color:var(--muted);align-self:center}.cloud-order-filter{align-items:flex-end}.cloud-order-filter .range-separator{padding-bottom:12px;align-self:flex-end}
+@media(max-width:650px){.order-date-range{width:100%}.order-date-range .field{flex:1;min-width:140px}.order-date-range input{width:100%}.cloud-order-filter .range-separator{display:none}}

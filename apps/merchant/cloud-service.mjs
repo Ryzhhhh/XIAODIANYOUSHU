@@ -225,10 +225,13 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       return products.map(p=>({...p,photo_url:links.get(p.photo_path)||'',recipe:recipe.filter(r=>r.product_id===p.id),
         components:components.filter(c=>c.gift_id===p.id)}));
     }),
-    orders:(shopId,{offset=0,date='',search=''}={})=>checked(async()=>{
+    orders:(shopId,{offset=0,date='',startDate='',endDate='',search=''}={})=>checked(async()=>{
       let query=db.from('orders').select('*,items:order_items(product_id,quantity,product_name,unit_price_cents,line_total_cents,position)',{count:'exact'})
         .eq('shop_id',shopId).order('created_at',{ascending:false}).order('id',{ascending:false});
+      if(startDate&&endDate&&startDate>endDate)throw {code:'22023',message:'开始日期不能晚于结束日期'};
       if(date)query=query.eq('delivery_date',date);
+      if(startDate)query=query.gte('delivery_date',startDate);
+      if(endDate)query=query.lte('delivery_date',endDate);
       if(search)query=query.ilike('customer_name','%'+search.replace(/[%_\\]/g,'\\$&')+'%');
       const response=await query.range(offset,offset+24);return {rows:result(response),count:response.count};
     }),
@@ -260,8 +263,9 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       return mutate('save_order',shopId,{p_order:order,p_expected_version:null},id);
     },
     exportOrders:(shopId,filter={})=>checked(async()=>{
+      if(filter.startDate&&filter.endDate&&filter.startDate>filter.endDate)throw {code:'22023',message:'开始日期不能晚于结束日期'};
       const [rows,items]=await Promise.all([allRows('orders',shopId,['id']),allRows('order_items',shopId,['id'])]);
-      return rows.filter(o=>(!filter.date||o.delivery_date===filter.date)&&(!filter.search||o.customer_name.toLocaleLowerCase().includes(filter.search.toLocaleLowerCase())))
+      return rows.filter(o=>(!filter.date||o.delivery_date===filter.date)&&(!filter.startDate||o.delivery_date>=filter.startDate)&&(!filter.endDate||o.delivery_date<=filter.endDate)&&(!filter.search||o.customer_name.toLocaleLowerCase().includes(filter.search.toLocaleLowerCase())))
         .map(o=>({...o,items:items.filter(i=>i.order_id===o.id)}));
     }),
     backup:()=>checked(async()=>{

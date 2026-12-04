@@ -9,3 +9,5 @@ run("orderStart='2026-11-27';orderEnd='2026-11-28'");assert.equal(run('visibleOr
 run("orderStart='2026-11-28';orderEnd='2026-11-28';search='安女士'");assert.equal(run('visibleOrders().length'),1);
 run("search='';filter='pending'");assert.equal(run('visibleOrders().length'),0);
 console.log('PASS: all orders by default, inclusive and open date ranges, combined search/status');
+
+run("filter='all';search='';orderStart='';orderEnd='';orderSort='desc'");assert.equal(run('visibleOrders()[0].id'),'MX112708');run("orderSort='asc'");assert.equal(run('visibleOrders()[0].id'),'MX112703');run("state.orders.push({...structuredClone(seedOrders[0]),id:'new-order',createdAt:'2026-12-04T00:00:00Z'});orderSort='desc'");assert.equal(run('visibleOrders()[0].id'),'new-order');console.log('PASS: newest-created default and oldest-created selection use creation time, independent of delivery date');

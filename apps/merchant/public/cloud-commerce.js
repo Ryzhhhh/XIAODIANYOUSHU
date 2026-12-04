@@ -1,6 +1,6 @@
 /* Cloud-only product/order screens. Never read the local demo's state. */
 window.createCloudCommerce=function(ctx){
-  let products=[],orders=[],count=0,offset=0,deliveryStart='',deliveryEnd='',search='',editor=null,detail=null,events=[],importRows=[];
+  let products=[],orders=[],count=0,offset=0,deliveryStart='',deliveryEnd='',orderSort='desc',search='',editor=null,detail=null,events=[],importRows=[];
   const api=()=>ctx.service(),shop=()=>ctx.workspace().shop.id;
   const money=n=>'¥'+(Number(n)/100).toFixed(2);
   const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -11,19 +11,19 @@ window.createCloudCommerce=function(ctx){
   const statusTag=o=>{const [tone,label]=o.cancelled?['cancelled','已取消']:!o.confirmed?['confirmation','待确认']:o.stage===2?['complete','已交付']:o.stage===1?['pickup','待取货']:['packing','待包装'];return `<span class="tag status-tag status-tag--${tone}">${label}</span>`;};
   const pendingNotice=()=>api().pendingLocal()?`<div class="notice cloud-pending" role="status"><span>上一次提交结果尚未确认。先确认结果，再继续录入，避免重复创建。</span>${button('确认上次提交结果','retry')}</div>`:'';
   const plus=()=>['plus','pro'].includes(ctx.workspace().access?.tier);
-  function reset(preserveView=false){products=[];orders=[];count=0;if(!preserveView){offset=0;deliveryStart='';deliveryEnd='';search='';}editor=null;detail=null;events=[];importRows=[];}
+  function reset(preserveView=false){products=[];orders=[];count=0;if(!preserveView){offset=0;deliveryStart='';deliveryEnd='';orderSort='desc';search='';}editor=null;detail=null;events=[];importRows=[];}
   async function hydrate(w=ctx.workspace()){
     if(!w?.shop)return;const ticket=ctx.epoch();
-    const [catalog,list]=await Promise.all([api().catalog(w.shop.id),api().orders(w.shop.id,{offset,startDate:deliveryStart,endDate:deliveryEnd,search})]);
+    const [catalog,list]=await Promise.all([api().catalog(w.shop.id),api().orders(w.shop.id,{offset,startDate:deliveryStart,endDate:deliveryEnd,sort:orderSort,search})]);
     if(ticket!==ctx.epoch())return;
     products=catalog;orders=list.rows;count=list.count;
     if(editor?.type==='product'&&editor.row.id)editor.row=structuredClone(products.find(p=>p.id===editor.row.id)||editor.row);
     if(detail)detail=orders.find(o=>o.id===detail.id)||detail;
   }
   async function queryChange(next){
-    const previous={offset,deliveryStart,deliveryEnd,search};
-    ({offset,deliveryStart,deliveryEnd,search}={...previous,...next});
-    try{await hydrate();}catch(e){({offset,deliveryStart,deliveryEnd,search}=previous);throw e;}
+    const previous={offset,deliveryStart,deliveryEnd,orderSort,search};
+    ({offset,deliveryStart,deliveryEnd,orderSort,search}={...previous,...next});
+    try{await hydrate();}catch(e){({offset,deliveryStart,deliveryEnd,orderSort,search}=previous);throw e;}
   }
   function productList(){return pendingNotice()+'<div class="notice">标准产品按每批配方计算原料，混合礼盒会自动展开为单品。修改配方后会影响实时预览，已生成制作单保留当时的数量快照。</div><div class="productgrid">'+products.map(p=>'<article class="productcard"><div class="productart">'+(p.photo_url?'<img class="product-photo" src="'+esc(p.photo_url)+'" alt="'+esc(p.name)+'" onerror="this.hidden=true">':'<span class="cloud-product-placeholder">'+esc(p.emoji||p.name.slice(0,1))+'</span>')+'<span class="tag '+(p.archived?'':p.kind==='gift'||p.recipe.length?'green':'red')+'">'+(p.archived?'已归档':p.kind==='gift'?'组合礼盒':p.recipe.length?'配方已配置':'待配置配方')+'</span></div><div class="productinfo"><h2>'+esc(p.name)+'</h2><p>'+esc(p.description||'标准款')+'</p><div class="productmeta"><b>'+money(p.price_cents)+' <small>/ 份</small></b>'+button(p.kind==='gift'?'编辑组合':'编辑配方','edit-product',p.id)+'</div><p class="cloud-product-recipe">'+(p.kind==='gift'?'内含 '+p.components.length+' 种单品':'每批 '+p.batch_yield+' 份 · '+(p.whole_batch?'整批制作':'按比例制作'))+'<br>包装：'+esc(p.packaging||'未填写')+'</p><div class="cloud-product-archive">'+button(p.archived?'恢复在售':'归档商品','archive',p.id)+'</div></div></article>').join('')+(products.length?'':'<section class="card cardbody empty">还没有商品。先添加一款，再录入第一笔订单。</section>')+'</div>';}
   function ingredientRow(r={}){return `<div class="cloud-edit-row" data-row="recipe">${text('原料名称','ingredient',r.name||'','required maxlength="100"')}${text('每批克数','grams',r.grams??'','type="number" required min="0.001" step="0.001"')}${button('移除','remove-row')}</div>`;}
@@ -33,7 +33,7 @@ window.createCloudCommerce=function(ctx){
     return pendingNotice()+`${p.id?'<section class="card cardbody">'+ctx.filePanel?.('product',p)+'</section>':''}<section class="card"><div class="cardhead"><h2>${p.id?'编辑商品':'新增商品'}</h2>${button('返回商品','back-products')}</div><form class="cardbody" data-commerce-form="product"><div class="formgrid">${text('商品名称','name',p.name||'','required maxlength="100"')}${text('售价（元）','price',((p.price_cents||0)/100).toFixed(2),'type="number" required min="0" max="1000000" step="0.01"')}${text('分类说明','description',p.description||'','maxlength="500"')}${text('包装名称','packaging',p.packaging||'','maxlength="100"')}<label class="field">商品类型<select name="kind" ${p.id||!advanced?'disabled':''}><option value="standard" ${p.kind!=='gift'?'selected':''}>标准商品</option><option value="gift" ${p.kind==='gift'?'selected':''}>组合礼盒</option></select><small>创建后类型保持不变。</small></label></div><div id="cloud-product-advanced">${advanced?advancedProduct(p):'<p class="cloud-auth-note">Free 可维护商品基础资料；配方、礼盒和批次设置需要 Plus。</p>'}</div><p class="cloud-error" data-commerce-error role="alert"></p><div class="actions"><button class="btn primary">保存商品</button>${button('取消','back-products')}</div></form></section>`;
   }
   function advancedProduct(p){return p.kind==='gift'?`<div class="sectionlabel">礼盒内含单品 ${button('添加单品','add-component')}</div><div id="cloud-components">${(p.components||[]).map(componentRow).join('')}</div>`:`<div class="formgrid">${text('每批产量','batch_yield',p.batch_yield||1,'type="number" required min="1" max="9999" step="1"')}<label class="field">制作方式<select name="whole_batch"><option value="true" ${p.whole_batch!==false?'selected':''}>整批制作</option><option value="false" ${p.whole_batch===false?'selected':''}>按比例制作</option></select></label></div><div class="sectionlabel">每批原料 ${button('添加原料','add-ingredient')}</div><div id="cloud-ingredients">${(p.recipe||[]).map(ingredientRow).join('')}</div><p class="cloud-auth-note">可以稍后补配方；缺少配方时不会虚构原料用量。</p>`;}
-  function orderList(){return pendingNotice()+`<section class="card"><div class="cardhead"><h2>全部订单</h2>${button('导出 CSV','export-orders')}</div><form class="toolbar cloud-order-filter" data-commerce-form="filter">${text('客户称呼','search',search,'maxlength="100"')}${text('交付开始日期','deliveryStart',deliveryStart,'type="date"')}<span class="range-separator">至</span>${text('交付结束日期','deliveryEnd',deliveryEnd,'type="date"')}<button class="btn">筛选</button>${button('清空筛选','clear-filter')}</form><div class="tablewrap"><table><thead><tr><th>订单 / 客户</th><th>商品明细</th><th>交付时间</th><th>金额 / 已收</th><th>状态</th><th>操作</th></tr></thead><tbody>${orders.map(o=>`<tr><td><strong>${esc(o.customer_name)}</strong><small>${esc(o.order_number)}</small></td><td>${sortedItems(o).map(i=>`${esc(i.product_name)} ×${i.quantity}`).join('<br>')}</td><td>${o.delivery_date} ${o.delivery_time.slice(0,5)}<small>${o.delivery_method==='pickup'?'到店自提':'配送'}</small></td><td>${money(o.total_cents)}<small>已收 ${money(o.paid_cents)}</small></td><td>${statusTag(o)}</td><td>${button('查看','detail',o.id)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">没有符合条件的订单</td></tr>'}</tbody></table></div><div class="cloud-pagination"><span>共 ${count} 笔 · 第 ${Math.floor(offset/25)+1} 页</span>${button('上一页','prev','',offset===0?'disabled':'')}${button('下一页','next','',offset+25>=count?'disabled':'')}</div></section>`;}
+  function orderList(){return pendingNotice()+`<section class="card"><div class="cardhead"><h2>全部订单</h2>${button('导出 CSV','export-orders')}</div><form class="toolbar cloud-order-filter" data-commerce-form="filter">${text('客户称呼','search',search,'maxlength="100"')}${text('交付开始日期','deliveryStart',deliveryStart,'type="date"')}<span class="range-separator">至</span>${text('交付结束日期','deliveryEnd',deliveryEnd,'type="date"')}<button class="btn">筛选</button>${button('清空筛选','clear-filter')}</form><div class="tablewrap"><table><thead><tr><th>订单 / 客户<form data-commerce-form="sort"><select class="order-sort" name="orderSort" aria-label="订单排序"><option value="desc" ${orderSort==='desc'?'selected':''}>从新到旧</option><option value="asc" ${orderSort==='asc'?'selected':''}>从旧到新</option></select></form></th><th>商品明细</th><th>交付时间</th><th>金额 / 已收</th><th>状态</th><th>操作</th></tr></thead><tbody>${orders.map(o=>`<tr><td><strong>${esc(o.customer_name)}</strong><small>${esc(o.order_number)}</small></td><td>${sortedItems(o).map(i=>`${esc(i.product_name)} ×${i.quantity}`).join('<br>')}</td><td>${o.delivery_date} ${o.delivery_time.slice(0,5)}<small>${o.delivery_method==='pickup'?'到店自提':'配送'}</small></td><td>${money(o.total_cents)}<small>已收 ${money(o.paid_cents)}</small></td><td>${statusTag(o)}</td><td>${button('查看','detail',o.id)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">没有符合条件的订单</td></tr>'}</tbody></table></div><div class="cloud-pagination"><span>共 ${count} 笔 · 第 ${Math.floor(offset/25)+1} 页</span>${button('上一页','prev','',offset===0?'disabled':'')}${button('下一页','next','',offset+25>=count?'disabled':'')}</div></section>`;}
   function eligibleProducts(old){return products.filter(p=>!p.archived&&(!(!plus()&&p.kind==='gift'))||(old?.items||[]).some(i=>i.product_id===p.id));}
   function orderRow(i={},old=editor?.row){
     const choices=eligibleProducts(old),id=i.product_id||choices[0]?.id;
@@ -83,7 +83,7 @@ window.createCloudCommerce=function(ctx){
     }
     if(action==='export-orders'){
       await ctx.run(async()=>{
-        const list=await api().exportOrders(shop(),{startDate:deliveryStart,endDate:deliveryEnd,search});
+        const list=await api().exportOrders(shop(),{startDate:deliveryStart,endDate:deliveryEnd,sort:orderSort,search});
         const rows=[['订单号','客户','联系电话','商品','数量','成交单价','商品小计','订单金额','已收金额','制作日期','交付日期','时间','交付方式','状态','备注']];
         for(const o of list)sortedItems(o).forEach((i,index)=>rows.push([o.order_number,o.customer_name,o.customer_phone,i.product_name,i.quantity,(i.unit_price_cents/100).toFixed(2),(i.unit_price_cents*i.quantity/100).toFixed(2),index?'':(o.total_cents/100).toFixed(2),index?'':(o.paid_cents/100).toFixed(2),o.production_date,o.delivery_date,o.delivery_time.slice(0,5),o.delivery_method==='pickup'?'自提':'配送',o.cancelled?'已取消':!o.confirmed?'待确认':o.stage===2?'已交付':o.stage===1?'待取货':'待包装',o.note]));
         MerchantTransfer.download('小店有数订单.csv',MerchantTransfer.csv(rows),'text/csv;charset=utf-8');ctx.message('已按当前筛选条件导出 '+list.length+' 笔订单。');
@@ -149,6 +149,7 @@ window.createCloudCommerce=function(ctx){
     }catch(e){if(inline)inline.textContent=MerchantCloud.friendlyError(e);}
   }
   async function change(target){
+    if(target.name==='orderSort'){await ctx.run(()=>queryChange({orderSort:target.value==='asc'?'asc':'desc',offset:0}));return;}
     if(target.name==='csvFile'){
       importRows=[];const file=target.files?.[0];
       const preview=document.getElementById('cloud-import-preview'),submit=target.closest('form').querySelector('button[type=submit],button.primary');

@@ -225,9 +225,9 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       return products.map(p=>({...p,photo_url:links.get(p.photo_path)||'',recipe:recipe.filter(r=>r.product_id===p.id),
         components:components.filter(c=>c.gift_id===p.id)}));
     }),
-    orders:(shopId,{offset=0,date='',startDate='',endDate='',search=''}={})=>checked(async()=>{
+    orders:(shopId,{offset=0,date='',startDate='',endDate='',sort='desc',search=''}={})=>checked(async()=>{
       let query=db.from('orders').select('*,items:order_items(product_id,quantity,product_name,unit_price_cents,line_total_cents,position)',{count:'exact'})
-        .eq('shop_id',shopId).order('created_at',{ascending:false}).order('id',{ascending:false});
+        .eq('shop_id',shopId).order('created_at',{ascending:sort==='asc'}).order('id',{ascending:sort==='asc'});
       if(startDate&&endDate&&startDate>endDate)throw {code:'22023',message:'开始日期不能晚于结束日期'};
       if(date)query=query.eq('delivery_date',date);
       if(startDate)query=query.gte('delivery_date',startDate);
@@ -266,6 +266,7 @@ export function createMerchantService(config,{client,storage,onSessionChange=()=
       if(filter.startDate&&filter.endDate&&filter.startDate>filter.endDate)throw {code:'22023',message:'开始日期不能晚于结束日期'};
       const [rows,items]=await Promise.all([allRows('orders',shopId,['id']),allRows('order_items',shopId,['id'])]);
       return rows.filter(o=>(!filter.date||o.delivery_date===filter.date)&&(!filter.startDate||o.delivery_date>=filter.startDate)&&(!filter.endDate||o.delivery_date<=filter.endDate)&&(!filter.search||o.customer_name.toLocaleLowerCase().includes(filter.search.toLocaleLowerCase())))
+        .sort((a,b)=>(filter.sort==='asc'?1:-1)*(a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)))
         .map(o=>({...o,items:items.filter(i=>i.order_id===o.id)}));
     }),
     backup:()=>checked(async()=>{

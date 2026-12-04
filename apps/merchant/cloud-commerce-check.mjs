@@ -53,5 +53,5 @@ assert.equal(queryArgs.startDate,'2026-12-01','reversed range must not change ap
 await commerce.click({dataset:{commerce:'clear-filter'}});assert.equal(queryArgs.startDate,'');assert.equal(queryArgs.endDate,'');assert.equal(queryArgs.search,'');
 console.log('PASS: cloud range query, export consistency, reversed range rejected and clear restores all');
 
-await commerce.change({name:'orderSort',value:'asc'});assert.equal(queryArgs.sort,'asc');assert.equal(queryArgs.offset,0);await commerce.click({dataset:{commerce:'export-orders'}});assert.equal(exportArgs.sort,'asc');
-await commerce.change({name:'orderSort',value:'desc'});assert.equal(queryArgs.sort,'desc');console.log('PASS: cloud creation order sorting resets pagination and follows CSV export');
+
+assert(!commerce.view('cloud-orders').includes('订单排序'));assert.equal(queryArgs.sort,'desc');console.log('PASS: cloud orders remain newest-first without manual sorting control');
